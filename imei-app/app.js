@@ -65,7 +65,7 @@
   async function copy(text) {
     try { await navigator.clipboard.writeText(text); }
     catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (x) {} t.remove(); }
-    toast('Đã sao chép ' + text);
+    toast(text.length > 40 ? 'Đã sao chép — mở Zalo và dán (Ctrl+V) để gửi' : 'Đã sao chép ' + text);
   }
 
   /* ---------- trạng thái ---------- */
@@ -389,6 +389,42 @@
     });
   }
 
+  /* ---------- Quản lý nhắc sale ---------- */
+  const zaloOf = un => (S.users.find(u => u.username === un) || {}).zalo;
+  function reminderText(un) {
+    const td = Api.today(), list = S.all.filter(t => t.sale === un && !t.done && t.date <= td);
+    if (!list.length) return '';
+    const g = new Map();
+    for (const t of list) { const k = t.date + '|' + grp(t); if (!g.has(k)) g.set(k, []); g.get(k).push(t); }
+    let txt = `🔔 NHẮC CHẤM IMEI – ${fmtDate(td)}\nChào ${userName(un)}, bạn còn ${list.length} IMEI chưa chấm:\n`;
+    for (const [k, items] of [...g].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const [d, shop] = k.split('|'), dl = items.map(dlInfo).filter(Boolean).sort((a, b) => a.n - b.n)[0];
+      txt += `\n${d < td ? '⚠️ Quá hạn' : '📅 Hôm nay'} ${fmtDate(d).slice(0, 5)} · ${shop}: ${items.length} IMEI` + (dl ? `\n   ⏰ ${dl.txt}` : '');
+      if (list.length <= 15) txt += '\n   ' + items.map(t => t.imei).join('\n   ');
+    }
+    return txt + `\n\n👉 Chấm xong nhớ tích "đã chấm" trong app: ${location.origin}${location.pathname}`;
+  }
+  async function remindSales(users) {
+    if (!users.length) return;
+    let res;
+    try { res = await Api.remind(users); } catch (e) { return fail(e); }
+    const manual = res.not_linked || [];
+    const parts = [];
+    if (res.sent.length) parts.push(`✅ Bot đã gửi nhắc cho: <b>${res.sent.map(u => esc(userName(u))).join(', ')}</b>`);
+    if ((res.nothing || []).length) parts.push(`👍 Đã chấm đủ, không cần nhắc: ${res.nothing.map(u => esc(userName(u))).join(', ')}`);
+    if (!manual.length) { toast(res.sent.length ? `Đã gửi nhắc qua Zalo cho ${res.sent.length} sale` : 'Không có ai cần nhắc'); if (!res.sent.length && parts.length) toast(parts.join(' ').replace(/<[^>]+>/g, '')); return; }
+    modal(`<h3>Nhắc chấm IMEI</h3>${parts.map(p => `<p>${p}</p>`).join('')}
+      <p>⚠️ <b>${manual.length} sale chưa liên kết Zalo với bot</b> — anh sao chép tin dưới đây và gửi qua Zalo cá nhân:</p>
+      ${manual.map(u => `<div class="card" style="margin-top:8px;padding:12px"><div class="row" style="align-items:center"><b>${esc(userName(u))}</b>
+        <button class="btn sm primary" data-cp="${esc(u)}" style="flex:0 0 auto">Sao chép tin nhắc</button></div>
+        <pre class="small" style="white-space:pre-wrap;margin:8px 0 0;max-height:160px;overflow:auto">${esc(reminderText(u))}</pre></div>`).join('')}
+      <p class="muted small">Nhắc sale liên kết Zalo một lần (web → menu ☰ → Nhận nhắc qua Zalo) để lần sau bot tự nhắc.</p>
+      <div class="acts"><button class="btn" data-x>Đóng</button></div>`, (m, close) => {
+      m.querySelector('[data-x]').onclick = close;
+      m.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => copy(reminderText(b.dataset.cp)));
+    });
+  }
+
   function renderOverview() {
     const c = counts(S.all);
     const bySale = new Map(), byDate = new Map();
@@ -409,9 +445,12 @@
         <div class="stat late"><b>${c.late}</b><span>Quá hạn chưa chấm</span></div>
       </div>
       ${soonCount(S.all) ? `<div class="alert bad"><span>⏰</span><div><b>${soonCount(S.all)} IMEI chưa chấm sắp hết / đã quá hạn chấm sau active</b> (hạn ${DL} ngày kể từ ngày sau active)</div><button class="btn sm" id="goSoon">Xem</button></div>` : ''}
-      <div class="card"><h3>Tiến độ theo Sale</h3>${sales.length ? `<div class="tbl-wrap"><table>
-        <thead><tr><th>Sale</th><th class="num">Tổng</th><th class="num">Đã chấm</th><th class="num">Hôm nay chưa chấm</th><th class="num">Quá hạn</th><th class="num">Sắp tới</th><th class="num">Sắp hết hạn active</th><th>Tiến độ</th></tr></thead>
+      <div class="card"><div class="row" style="align-items:center;margin-bottom:6px"><h3 style="margin:0">Tiến độ theo Sale</h3>
+        ${sales.some(([, a]) => a.late + a.today) ? '<button class="btn sm primary" id="remindAll" style="flex:0 0 auto">🔔 Nhắc tất cả sale chưa chấm</button>' : ''}</div>
+        ${sales.length ? `<div class="tbl-wrap"><table>
+        <thead><tr><th>Sale</th><th></th><th class="num">Tổng</th><th class="num">Đã chấm</th><th class="num">Hôm nay chưa chấm</th><th class="num">Quá hạn</th><th class="num">Sắp tới</th><th class="num">Sắp hết hạn active</th><th>Tiến độ</th></tr></thead>
         <tbody>${sales.map(([un, a]) => `<tr class="click${a.late ? ' bad-row' : ''}" data-sale="${esc(un)}"><td><b>${esc(userName(un))}</b> <span class="muted small">${esc(un)}</span></td>
+          <td>${a.late + a.today ? `<button class="btn sm" data-remind="${esc(un)}" title="${zaloOf(un) ? 'Gửi nhắc qua bot Zalo' : 'Chưa liên kết Zalo — soạn sẵn tin để anh tự gửi'}">🔔 Nhắc${zaloOf(un) ? '' : ' (chưa Zalo)'}</button>` : ''}</td>
           <td class="num">${a.total}</td><td class="num">${a.done}</td><td class="num">${a.today}</td><td class="num">${a.late}</td><td class="num">${a.next}</td><td class="num">${a.soon || ''}</td><td>${progHtml(a.done, a.total)}</td></tr>`).join('')}</tbody>
       </table></div><p class="muted small">Bấm vào một Sale để xem chi tiết IMEI.</p>` : '<div class="empty">Chưa có IMEI trong khoảng ngày này. Vào tab “Nhập file” để tải lên.</div>'}</div>
       ${byDate.size ? `<div class="card"><h3>Tiến độ theo ngày</h3><div class="tbl-wrap"><table>
@@ -421,6 +460,8 @@
       </table></div></div>` : ''}`;
     bindRange();
     if ($('#goSoon')) $('#goSoon').onclick = () => { S.f.sale = ''; S.f.st = 'dl'; S.f.q = ''; S.f.day = ''; S.tab = 'list'; renderAdmin(); };
+    $$('#ab [data-remind]').forEach(b => b.onclick = e => { e.stopPropagation(); remindSales([b.dataset.remind]); });
+    if ($('#remindAll')) $('#remindAll').onclick = () => remindSales(sales.filter(([, a]) => a.late + a.today).map(([un]) => un));
     $$('#ab tr[data-sale]').forEach(r => r.onclick = () => { S.f.sale = r.dataset.sale; S.f.st = ''; S.f.q = ''; S.f.day = ''; S.tab = 'list'; renderAdmin(); });
     $$('#ab tr[data-date]').forEach(r => r.onclick = () => { S.f.q = ''; S.f.sale = ''; S.f.st = ''; S.f.day = r.dataset.date; S.tab = 'list'; renderAdmin(); });
   }

@@ -53,6 +53,7 @@
     zaloCode: t => rpc('zalo_link_code', { p_token: t }),
     zaloStatus: t => rpc('zalo_status', { p_token: t }),
     zaloUnlink: t => rpc('zalo_unlink', { p_token: t }),
+    remind: (t, users) => rpc('admin_remind', { p_token: t, p_usernames: users }),
   };
 
   /* ---------------- Dùng thử (localStorage) ---------------- */
@@ -182,6 +183,7 @@
     async zaloStatus(t) { auth(t); return { linked: false, demo: true }; },
     async zaloCode() { throw new Error('Liên kết Zalo cần kết nối Supabase (bản dùng thật).'); },
     async zaloUnlink() {},
+    async remind(t, users) { admin(t); return delay({ sent: [], not_linked: users, nothing: [] }); },
     resetDemo() { store.del(DB_KEY); db = null; load(); },
   };
 
@@ -211,6 +213,7 @@
     zaloCode: () => call('zaloCode'),
     zaloStatus: () => call('zaloStatus'),
     zaloUnlink: () => call('zaloUnlink'),
+    remind: users => call('remind', users),
     resetDemo: () => Local.resetDemo(),
   };
 })();

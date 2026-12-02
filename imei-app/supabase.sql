@@ -443,6 +443,25 @@ begin
   return 'ok';
 end $$;
 
+-- Quản lý bấm "Nhắc" cho 1 hoặc nhiều sale: gửi ngay qua Zalo
+create or replace function public.admin_remind(p_token text, p_usernames text[]) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u record; msg text; sent text[] := '{}'; not_linked text[] := '{}'; nothing text[] := '{}';
+begin
+  perform _admin(p_token);
+  for u in select * from app_users where username = any(p_usernames) and active loop
+    msg := _zalo_digest(u.username);
+    if msg is null then nothing := nothing || u.username;
+    elsif u.zalo_chat_id is null then not_linked := not_linked || u.username;
+    else
+      perform _zalo_send(u.zalo_chat_id, '📣 QUẢN LÝ NHẮC: bạn còn IMEI chưa chấm, chấm ngay nhé!' || E'\n\n' || msg);
+      sent := sent || u.username;
+    end if;
+  end loop;
+  return jsonb_build_object('sent', to_jsonb(sent), 'not_linked', to_jsonb(not_linked), 'nothing', to_jsonb(nothing));
+end $$;
+grant execute on function public.admin_remind(text, text[]) to anon;
+
 -- Đăng ký địa chỉ webhook với Zalo (gọi 1 lần trong zalo-setup.sql)
 create or replace function public.zalo_set_webhook(p_url text) returns bigint
 language plpgsql security definer set search_path = public as $$
