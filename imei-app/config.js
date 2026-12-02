@@ -2,8 +2,8 @@
 // Để trống = chế độ DÙNG THỬ (dữ liệu chỉ lưu trên trình duyệt đang mở).
 // Dùng "Publishable key" (sb_publishable_...) hoặc "anon public key". TUYỆT ĐỐI KHÔNG dùng "Secret key" / "service_role key".
 window.IMEI_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://srqnztfxeaidhjvlnrjh.supabase.co",
+  supabaseAnonKey: "sb_publishable_ouAlKIwzn40sjU4Njlu96Q_k5Emlqdg",
   zaloBotLink: "",          // Deeplink của Zalo Bot (Zalo Bot Manager → Thông tin → Chia sẻ → Deeplink)
   remindEveryMinutes: 120   // nhắc lại sau bao nhiêu phút nếu còn IMEI chưa chấm (khi app đang mở)
 };
