@@ -1,6 +1,6 @@
 // Điền 2 giá trị lấy ở Supabase → Project Settings → API.
 // Để trống = chế độ DÙNG THỬ (dữ liệu chỉ lưu trên trình duyệt đang mở).
-// CHỈ dùng "anon / public key", KHÔNG dùng "service_role key".
+// Dùng "Publishable key" (sb_publishable_...) hoặc "anon public key". TUYỆT ĐỐI KHÔNG dùng "Secret key" / "service_role key".
 window.IMEI_CONFIG = {
   supabaseUrl: "",
   supabaseAnonKey: "",

@@ -22,7 +22,8 @@
     try {
       res = await fetch(url, {
         method: 'POST',
-        headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey, 'Content-Type': 'application/json' },
+        headers: Object.assign({ apikey: cfg.supabaseAnonKey, 'Content-Type': 'application/json' },
+          /^eyJ/.test(cfg.supabaseAnonKey) ? { Authorization: 'Bearer ' + cfg.supabaseAnonKey } : {}),
         body: JSON.stringify(args || {}),
       });
     } catch (e) { throw new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'); }
