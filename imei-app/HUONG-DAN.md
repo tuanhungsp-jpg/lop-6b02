@@ -33,7 +33,7 @@ Mở `index.html` qua web. Khi `config.js` còn trống, app chạy **chế đ�
    supabaseAnonKey: "eyJ...",
    ```
    ⚠️ Chỉ dùng *anon public key*, **không** dùng *service_role key*.
-4. Đẩy thư mục `imei-app` lên GitHub. Vercel tự cập nhật, app sẽ chạy ở `https://<tên-miền>/imei-app/`.
+4. Đẩy thư mục `imei-app` lên GitHub. Vercel tự cập nhật, app chạy ở `https://oppobnls.vercel.app` (project Vercel riêng, Root Directory = `imei-app`).
 5. Đăng nhập `admin` / `admin123` → **đổi mật khẩu ngay** (menu ☰ → Đổi mật khẩu).
 6. Gửi đường link cho sale. Trên điện thoại, sale mở link bằng Chrome/Safari → **Thêm vào màn hình chính** để dùng như một app, rồi bấm **Bật nhắc**.
 

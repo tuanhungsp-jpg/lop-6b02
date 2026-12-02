@@ -12,7 +12,7 @@ select vault.create_secret('DÁN_TOKEN_VÀO_ĐÂY', 'zalo_bot_token');
 select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'zalo_webhook_secret');
 
 -- BƯỚC 3: Địa chỉ web để gắn vào tin nhắc (đã điền sẵn)
-insert into public.app_settings(key, value) values ('app_url', 'https://lop-6b02.vercel.app/imei-app/')
+insert into public.app_settings(key, value) values ('app_url', 'https://oppobnls.vercel.app/')
 on conflict (key) do update set value = excluded.value;
 
 -- BƯỚC 4: (sau khi đã tạo Edge Function zalo-webhook theo HUONG-DAN.md)
