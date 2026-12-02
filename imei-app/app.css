@@ -130,3 +130,8 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--brand-soft);
 .drop.over, .drop:hover { border-color: var(--brand); background: var(--brand-soft); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font-size: 12px; background: var(--brand-soft); color: var(--brand); border-radius: 999px; padding: 3px 10px; }
+.pgrid { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 10px; }
+.pgrid textarea { width: 100%; height: 260px; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; overflow: auto; color: var(--ink); }
+.pgrid textarea:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+@media (max-width: 760px) { .pgrid { grid-template-columns: 1fr 1fr; } .pgrid textarea { height: 160px; } }

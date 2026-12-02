@@ -41,6 +41,8 @@ create table if not exists public.imei_tasks (
   created_at    timestamptz not null default now(),
   unique (imei, task_date)
 );
+alter table public.imei_tasks add column if not exists channel     text;
+alter table public.imei_tasks add column if not exists active_date date;
 create index if not exists imei_tasks_sale_idx on public.imei_tasks (sale_username, task_date);
 create index if not exists imei_tasks_date_idx on public.imei_tasks (task_date);
 
@@ -75,7 +77,7 @@ end $$;
 create or replace function public._task_json(t public.imei_tasks) returns jsonb
 language sql immutable as $$
   select jsonb_build_object('id',t.id,'imei',t.imei,'sale',t.sale_username,'date',t.task_date,
-    'shop',t.shop,'model',t.model,'note',t.note,'done',t.done,'done_at',t.done_at,'done_by',t.done_by)
+    'shop',t.shop,'channel',t.channel,'active_date',t.active_date,'model',t.model,'note',t.note,'done',t.done,'done_at',t.done_at,'done_by',t.done_by)
 $$;
 
 -- ---------- ĐĂNG NHẬP ----------
@@ -180,15 +182,16 @@ begin
   with src as (
     select distinct on (trim(r->>'imei'), (r->>'date')::date)
            trim(r->>'imei') imei, lower(trim(r->>'sale')) sale, (r->>'date')::date d,
-           nullif(trim(r->>'shop'),'') shop, nullif(trim(r->>'model'),'') model, nullif(trim(r->>'note'),'') note
+           nullif(trim(r->>'shop'),'') shop, nullif(trim(r->>'model'),'') model, nullif(trim(r->>'note'),'') note,
+           nullif(trim(r->>'channel'),'') channel, nullif(r->>'active_date','')::date active_date
       from jsonb_array_elements(p_rows) r
      where coalesce(trim(r->>'imei'),'') <> '' and coalesce(trim(r->>'sale'),'') <> ''
   ), up as (
-    insert into imei_tasks(imei, sale_username, task_date, shop, model, note, batch)
-    select imei, sale, d, shop, model, note, p_batch from src
+    insert into imei_tasks(imei, sale_username, task_date, shop, model, note, channel, active_date, batch)
+    select imei, sale, d, shop, model, note, channel, active_date, p_batch from src
     on conflict (imei, task_date) do update
-      set sale_username = excluded.sale_username, shop = excluded.shop,
-          model = excluded.model, note = excluded.note, batch = excluded.batch
+      set sale_username = excluded.sale_username, shop = excluded.shop, model = excluded.model, note = excluded.note,
+          channel = excluded.channel, active_date = excluded.active_date, batch = excluded.batch
     returning (xmax = 0) as inserted
   )
   select count(*) filter (where inserted), count(*) filter (where not inserted) into n_ins, n_upd from up;
@@ -302,7 +305,7 @@ begin
   txt := '🔔 NHẮC CHẤM IMEI – ' || to_char(d, 'DD/MM/YYYY') || E'\n'
       || 'Chào ' || coalesce(u.full_name, u.username) || ', bạn còn ' || (n_late + n_today) || ' IMEI chưa chấm:' || E'\n';
   for g in
-    select task_date, coalesce(shop, '(chưa ghi shop)') shop, count(*) n, string_agg(imei, E'\n   ' order by imei) imeis
+    select task_date, coalesce(shop, channel, '(chưa ghi shop)') shop, count(*) n, string_agg(imei, E'\n   ' order by imei) imeis
       from imei_tasks where sale_username = p_username and not done and task_date <= d
      group by 1, 2 order by 1, 2
   loop

@@ -24,6 +24,7 @@
   const monthStart = () => Api.today().slice(0, 8) + '01';
   const monthEnd = () => { const d = new Date(Api.today() + 'T00:00:00'); return Api.ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
   function counts(list) { const c = { late: 0, today: 0, next: 0, done: 0, total: list.length }; for (const t of list) c[status(t)]++; return c; }
+  const grp = t => t.shop || t.channel || '(Chưa ghi shop)';
   const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
   const progHtml = (a, b) => `<div class="bar"><div class="prog"><i style="width:${pct(a, b)}%"></i></div><span class="small muted">${pct(a, b)}%</span></div>`;
 
@@ -234,7 +235,7 @@
       $('#list').innerHTML = `<div class="empty">${q ? 'Không tìm thấy kết quả.' : msg}</div>`; return;
     }
     const days = new Map();
-    for (const t of list) { if (!days.has(t.date)) days.set(t.date, new Map()); const sh = days.get(t.date); const k = t.shop || '(Chưa ghi shop)'; if (!sh.has(k)) sh.set(k, []); sh.get(k).push(t); }
+    for (const t of list) { if (!days.has(t.date)) days.set(t.date, new Map()); const sh = days.get(t.date); const k = grp(t); if (!sh.has(k)) sh.set(k, []); sh.get(k).push(t); }
     let h = '';
     for (const [date, shops] of days) {
       const dayAll = S.tasks.filter(t => t.date === date), dn = dayAll.filter(t => t.done).length;
@@ -261,15 +262,15 @@
     $$('#list .chk').forEach(c => c.onchange = () => toggle([+c.dataset.id], c.checked));
     $$('#list [data-all]').forEach(b => b.onclick = async () => {
       const [date, shop] = b.dataset.all.split('|');
-      const ids = S.tasks.filter(t => t.date === date && (t.shop || '(Chưa ghi shop)') === shop && !t.done).map(t => t.id);
+      const ids = S.tasks.filter(t => t.date === date && grp(t) === shop && !t.done).map(t => t.id);
       if (!ids.length) return;
       if (await confirmBox('Chấm cả shop?', `Đánh dấu ${ids.length} IMEI của ${shop} ngày ${fmtDate(date)} là ĐÃ CHẤM.`, 'Đánh dấu')) toggle(ids, true);
     });
   }
-  const subLine = t => [t.model, t.note, t.done ? `Đã chấm ${fmtTime(t.done_at)}` : ''].filter(Boolean).map(esc).join(' · ');
+  const subLine = t => [t.model, t.shop && t.channel ? t.channel : '', t.active_date ? 'Active ' + fmtDate(t.active_date) : '', t.note, t.done ? `Đã chấm ${fmtTime(t.done_at)}` : ''].filter(Boolean).map(esc).join(' · ');
   function updateShop(el) {
     const [date, shop] = el.dataset.key.split('|');
-    const all = S.tasks.filter(t => t.date === date && (t.shop || '(Chưa ghi shop)') === shop), dn = all.filter(t => t.done).length;
+    const all = S.tasks.filter(t => t.date === date && grp(t) === shop), dn = all.filter(t => t.done).length;
     $('[data-cnt]', el).textContent = `${dn}/${all.length}`;
     $('[data-all]', el).classList.toggle('hide', dn === all.length);
   }
@@ -441,9 +442,9 @@
     const list = filtered(), shown = list.slice(0, S.showN);
     const allSel = list.length && list.every(t => S.sel.has(t.id));
     $('#ltbl').innerHTML = list.length ? `<table><thead><tr><th><input type="checkbox" class="chk" id="sa" ${allSel ? 'checked' : ''} aria-label="Chọn tất cả"></th>
-      <th>Ngày</th><th>Sale</th><th>Shop</th><th>IMEI</th><th>Model</th><th>Trạng thái</th><th>Chấm lúc</th></tr></thead><tbody>
+      <th>Ngày chấm</th><th>Sale</th><th>Shop / Kênh</th><th>IMEI</th><th>Model</th><th>Ngày active</th><th>Trạng thái</th><th>Chấm lúc</th></tr></thead><tbody>
       ${shown.map(t => { const s = status(t); return `<tr><td><input type="checkbox" class="chk" data-id="${t.id}" ${S.sel.has(t.id) ? 'checked' : ''} aria-label="Chọn"></td>
-        <td>${fmtDate(t.date)}</td><td>${esc(userName(t.sale))}</td><td>${esc(t.shop || '')}</td><td class="mono">${esc(t.imei)}</td><td>${esc(t.model || '')}</td>
+        <td>${fmtDate(t.date)}</td><td>${esc(userName(t.sale))}</td><td>${esc([t.shop, t.channel].filter(Boolean).join(' · '))}</td><td class="mono">${esc(t.imei)}</td><td>${esc(t.model || '')}</td><td>${t.active_date ? fmtDate(t.active_date) : ''}</td>
         <td><span class="pill ${s}">${STATUS_TXT[s]}</span></td><td class="small muted">${fmtTime(t.done_at)}</td></tr>`; }).join('')}
       </tbody></table>${list.length > shown.length ? `<div style="text-align:center;margin-top:12px"><button class="btn" id="more">Hiện thêm (${list.length - shown.length} dòng nữa)</button></div>` : ''}`
       : '<div class="empty">Không có IMEI phù hợp bộ lọc.</div>';
@@ -454,10 +455,10 @@
   }
   function exportExcel() {
     if (!window.XLSX) { toast('Thư viện Excel chưa tải xong, thử lại sau giây lát', { error: true }); return; }
-    const rows = filtered().map(t => ({ 'Ngày chấm': fmtDate(t.date), 'Mã sale': t.sale, 'Tên sale': userName(t.sale), 'Shop': t.shop || '', 'IMEI': t.imei,
-      'Model': t.model || '', 'Ghi chú': t.note || '', 'Trạng thái': STATUS_TXT[status(t)], 'Thời gian chấm': fmtTime(t.done_at) }));
+    const rows = filtered().map(t => ({ 'Ngày chấm': fmtDate(t.date), 'Mã sale': t.sale, 'Tên sale': userName(t.sale), 'Shop': t.shop || '', 'Kênh': t.channel || '', 'IMEI': t.imei,
+      'Model': t.model || '', 'Ngày active': t.active_date ? fmtDate(t.active_date) : '', 'Ghi chú': t.note || '', 'Trạng thái': STATUS_TXT[status(t)], 'Thời gian chấm': fmtTime(t.done_at) }));
     if (!rows.length) { toast('Không có dữ liệu để xuất', { error: true }); return; }
-    const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = [{ wch: 11 }, { wch: 14 }, { wch: 22 }, { wch: 26 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 11 }, { wch: 14 }];
+    const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = [{ wch: 11 }, { wch: 14 }, { wch: 22 }, { wch: 26 }, { wch: 16 }, { wch: 18 }, { wch: 16 }, { wch: 12 }, { wch: 16 }, { wch: 11 }, { wch: 14 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Cham IMEI');
     XLSX.writeFile(wb, `cham-imei_${S.f.from}_${S.f.to}.xlsx`);
   }
@@ -471,6 +472,8 @@
     { k: 'name', label: 'Cột Tên sale', keys: ['sale', 'tensale', 'nhanvien', 'tennhanvien', 'nguoicham', 'hoten', 'hovaten', 'salename', 'nv', 'nvsale'] },
     { k: 'date', label: 'Cột Ngày chấm', keys: ['ngaycham', 'ngay', 'date', 'ngayphancong', 'ngaychamcong', 'ngaychamimei', 'thoigian'] },
     { k: 'shop', label: 'Cột Shop', keys: ['shop', 'tenshop', 'cuahang', 'tencuahang', 'diemban', 'store', 'sieuthi', 'shopcham'] },
+    { k: 'channel', label: 'Cột Kênh', keys: ['kenh', 'kenhban', 'channel', 'kenhphanphoi', 'hethong'] },
+    { k: 'active', label: 'Cột Ngày active', keys: ['ngayactive', 'active', 'activedate', 'ngaykichhoat', 'kichhoat', 'ngayact'] },
     { k: 'model', label: 'Cột Model', keys: ['model', 'sanpham', 'tensanpham', 'tenmay', 'may', 'product', 'dongmay'] },
     { k: 'note', label: 'Cột Ghi chú', keys: ['ghichu', 'note', 'notes'] },
   ];
@@ -503,7 +506,8 @@
     const headers = aoa[hi].map((h, i) => String(h).trim() || `Cột ${i + 1}`);
     const rows = aoa.slice(hi + 1).filter(r => r.some(c => String(c).trim() !== ''));
     const map = {}, used = new Set(), nh = headers.map(norm);
-    for (const f of FIELDS) {
+    const order = ['imei', 'code', 'name', 'active', 'channel', 'date', 'shop', 'model', 'note'];
+    for (const f of order.map(k => FIELDS.find(x => x.k === k))) {
       let i = nh.findIndex((h, j) => !used.has(j) && f.keys.includes(h));
       if (i < 0) i = nh.findIndex((h, j) => !used.has(j) && f.keys.some(k => k.length >= 4 && h.includes(k)));
       map[f.k] = i; if (i >= 0) used.add(i);
@@ -527,13 +531,129 @@
       if (seen.has(key)) { dup++; return; }
       seen.add(key);
       if (!/^\d{15}$/.test(imei)) odd++;
-      out.push({ imei, sale, sale_name: name || code, date, shop: map.shop >= 0 ? String(r[map.shop]).trim() : '', model: map.model >= 0 ? String(r[map.model]).trim() : '', note: map.note >= 0 ? String(r[map.note]).trim() : '' });
+      const col = k => map[k] >= 0 ? String(r[map[k]]).trim() : '';
+      out.push({ imei, sale, sale_name: name || code, date, shop: col('shop'), model: col('model'), note: col('note'), channel: col('channel'),
+        active_date: map.active >= 0 ? parseDate(r[map.active]) : null });
     });
     return { out, errors, dup, odd };
   }
   function renderImport() {
-    $('#ab').innerHTML = `<div class="card"><h3>1. Chọn file Excel / CSV phân công</h3>
-      <p class="muted small" style="margin-top:0">File cần có các cột: <b>IMEI</b>, <b>Sale</b> (mã hoặc tên), <b>Ngày chấm</b>, <b>Shop</b>. Có thể thêm Model, Ghi chú. Tên cột tiếng Việt có dấu hay không dấu đều nhận.</p>
+    const mode = S.impMode || 'paste';
+    $('#ab').innerHTML = `<div class="tabs" id="im">
+        <button class="tab${mode === 'paste' ? ' on' : ''}" data-m="paste">Dán nhanh từ Excel</button>
+        <button class="tab${mode === 'file' ? ' on' : ''}" data-m="file">Tải file Excel / CSV</button></div><div id="imBody"></div>`;
+    $$('#im .tab').forEach(b => b.onclick = () => { S.impMode = b.dataset.m; renderImport(); });
+    mode === 'paste' ? renderPaste() : renderFileImport();
+  }
+
+  /* --- Dán nhanh theo cột --- */
+  const PCOLS = [['imei', 'IMEI *'], ['model', 'Model'], ['channel', 'Kênh'], ['active', 'Ngày active']];
+  const HEAD_WORDS = ['imei', 'soimei', 'model', 'sanpham', 'kenh', 'kenhban', 'channel', 'ngayactive', 'active', 'ngaykichhoat'];
+  function splitLines(t) { const a = String(t || '').replace(/\r/g, '').split('\n'); while (a.length && a[a.length - 1].trim() === '') a.pop(); return a; }
+  function pasteData() {
+    const P = S.paste;
+    let cols = Object.fromEntries(PCOLS.map(([k]) => [k, splitLines(P[k])]));
+    // Dán nhiều cột cùng lúc vào ô IMEI → tự tách theo thứ tự IMEI, Model, Kênh, Ngày active
+    if (cols.imei.some(l => l.includes('\t'))) {
+      const parts = cols.imei.map(l => l.split('\t'));
+      PCOLS.forEach(([k], i) => { if (i === 0 || !cols[k].length) cols[k] = parts.map(p => (p[i] || '')); });
+    }
+    for (const [k] of PCOLS) if (cols[k].length && HEAD_WORDS.includes(norm(cols[k][0]))) cols[k] = cols[k].slice(1);
+    return cols;
+  }
+  function computePaste() {
+    const P = S.paste, c = pasteData(), out = [], errors = [], seen = new Set(), warn = [];
+    let dup = 0, odd = 0, badAct = 0;
+    const n = c.imei.length;
+    for (const [k, label] of PCOLS.slice(1)) if (c[k].length && c[k].length !== n) warn.push(`Cột ${label} có ${c[k].length} dòng, cột IMEI có ${n} dòng — kiểm tra lại có bị lệch dòng không.`);
+    const sale = S.users.find(u => u.username === P.sale);
+    for (let i = 0; i < n; i++) {
+      const imei = cleanImei(c.imei[i]);
+      if (!imei) { if ((c.model[i] || c.channel[i] || '').trim()) errors.push(`Dòng ${i + 1}: thiếu IMEI`); continue; }
+      if (seen.has(imei)) { dup++; continue; }
+      seen.add(imei);
+      if (!/^\d{15}$/.test(imei)) odd++;
+      const actRaw = (c.active[i] || '').trim(), act = actRaw ? parseDate(actRaw) : null;
+      if (actRaw && !act) badAct++;
+      out.push({ imei, sale: P.sale, sale_name: sale ? sale.full_name || sale.username : '', date: P.date, shop: '',
+        model: (c.model[i] || '').trim(), channel: (c.channel[i] || '').trim(), note: '', active_date: act });
+    }
+    if (badAct) warn.push(`${badAct} ngày active không đọc được (cần dạng 02/12/2026) — sẽ để trống.`);
+    return { out, errors, dup, odd, warn, counts: Object.fromEntries(PCOLS.map(([k]) => [k, c[k].length])) };
+  }
+  function renderPaste() {
+    if (!S.paste) S.paste = { imei: '', model: '', channel: '', active: '', sale: '', date: Api.today() };
+    const P = S.paste, sales = S.users.filter(u => u.role === 'sale' && u.active);
+    $('#imBody').innerHTML = `<div class="card"><h3>1. Dán dữ liệu theo từng cột</h3>
+      <p class="muted small" style="margin-top:0">Trong Excel bôi đen cả cột (Ctrl+Shift+↓) → Ctrl+C → bấm vào ô tương ứng → Ctrl+V. Mỗi dòng là 1 máy, các cột phải cùng thứ tự dòng.
+      Có thể copy liền 4 cột <b>IMEI · Model · Kênh · Ngày active</b> rồi dán hết vào ô IMEI — app tự tách.</p>
+      <div class="pgrid">${PCOLS.map(([k, label]) => `<div><label class="f" for="pc_${k}">${label} <span class="muted" data-cnt="${k}"></span></label>
+        <textarea id="pc_${k}" data-col="${k}" spellcheck="false" placeholder="${k === 'imei' ? '861234567890123\n861234567890131\n…' : k === 'active' ? '02/12/2026\n…' : ''}">${esc(P[k])}</textarea></div>`).join('')}</div>
+    </div>
+    <div class="card"><h3>2. Phân cho Sale và ngày chấm</h3>
+      <div class="row">
+        <div><label class="f" for="psale">Sale phụ trách *</label><select id="psale"><option value="">— Chọn sale —</option>
+          ${sales.map(u => `<option value="${esc(u.username)}" ${P.sale === u.username ? 'selected' : ''}>${esc(u.full_name || u.username)} (${esc(u.username)})</option>`).join('')}</select></div>
+        <div><label class="f" for="pdate">Ngày chấm *</label><input type="date" id="pdate" value="${P.date}"></div>
+        <button class="btn" id="paddsale" type="button">+ Thêm sale mới</button>
+      </div>
+      ${sales.length ? '' : '<div class="alert mid">Chưa có tài khoản sale nào — bấm “+ Thêm sale mới”.</div>'}
+    </div>
+    <div class="card" id="pprev"></div>`;
+    $$('#imBody [data-col]').forEach(t => t.oninput = () => { P[t.dataset.col] = t.value; renderPastePreview(); });
+    $('#psale').onchange = e => { P.sale = e.target.value; renderPastePreview(); };
+    $('#pdate').onchange = e => { P.date = e.target.value; renderPastePreview(); };
+    $('#paddsale').onclick = () => editUser(null, async (un) => { S.users = await Api.users(); P.sale = un; renderPaste(); });
+    renderPastePreview();
+  }
+  function renderPastePreview() {
+    const P = S.paste, res = computePaste();
+    for (const [k] of PCOLS) { const el = $(`[data-cnt="${k}"]`); if (el) el.textContent = res.counts[k] ? `(${res.counts[k]} dòng)` : ''; }
+    const ready = res.out.length && P.sale && P.date;
+    $('#pprev').innerHTML = `<h3>3. Xem trước</h3>
+      <div class="stats">
+        <div class="stat done"><b>${res.out.length}</b><span>IMEI hợp lệ</span></div>
+        <div class="stat today"><b>${res.dup}</b><span>Trùng (bỏ qua)</span></div>
+        <div class="stat late"><b>${res.errors.length}</b><span>Dòng lỗi</span></div>
+        <div class="stat next"><b>${P.date ? fmtDate(P.date) : '—'}</b><span>Ngày chấm</span></div>
+      </div>
+      ${res.warn.map(w => `<div class="alert mid">${esc(w)}</div>`).join('')}
+      ${res.odd ? `<div class="alert mid">${res.odd} IMEI không đủ 15 chữ số — vẫn nhập, anh kiểm tra lại nếu cần.</div>` : ''}
+      ${res.errors.length ? `<div class="alert bad">${res.errors.slice(0, 5).map(esc).join('<br>')}${res.errors.length > 5 ? '<br>…' : ''}</div>` : ''}
+      ${res.out.length ? `<div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>#</th><th>IMEI</th><th>Model</th><th>Kênh</th><th>Ngày active</th></tr></thead><tbody>
+        ${res.out.slice(0, 10).map((r, i) => `<tr><td class="muted">${i + 1}</td><td class="mono">${esc(r.imei)}</td><td>${esc(r.model)}</td><td>${esc(r.channel)}</td><td>${r.active_date ? fmtDate(r.active_date) : ''}</td></tr>`).join('')}
+      </tbody></table></div>${res.out.length > 10 ? `<p class="muted small">… và ${res.out.length - 10} IMEI nữa</p>` : ''}` : '<p class="muted">Dán IMEI vào ô ở bước 1 để xem trước.</p>'}
+      <div class="row" style="margin-top:14px"><button class="btn primary" id="pgo" ${ready ? '' : 'disabled'}>${P.sale ? `Giao ${res.out.length} IMEI cho ${esc(P.sale)}` : 'Chọn sale để giao'}</button>
+        <button class="btn" id="pclr">Xoá dữ liệu dán</button><span class="muted small" id="prog" style="align-self:center"></span></div>
+      <p class="muted small">IMEI đã có cùng ngày chấm sẽ được cập nhật, giữ nguyên trạng thái đã chấm.</p>`;
+    $('#pclr').onclick = () => { S.paste = null; renderPaste(); };
+    $('#pgo').onclick = () => runImport(res.out, null, 'Dán nhanh · ' + new Date().toLocaleString('vi-VN'), $('#pgo'), () => { S.paste = Object.assign({ imei: '', model: '', channel: '', active: '' }, { sale: P.sale, date: P.date }); });
+  }
+
+  /* --- Gửi dữ liệu lên (dùng chung cho dán nhanh và file) --- */
+  async function runImport(rows, pw, batch, btn, onDone) {
+    btn.disabled = true;
+    const tot = { inserted: 0, updated: 0, users_created: 0 }, dates = [...new Set(rows.map(r => r.date))].sort();
+    try {
+      for (let i = 0; i < rows.length; i += 1000) {
+        $('#prog').textContent = `Đang nhập ${Math.min(i + 1000, rows.length)}/${rows.length}…`;
+        const r = await Api.importRows(rows.slice(i, i + 1000), pw, batch);
+        tot.inserted += r.inserted; tot.updated += r.updated; tot.users_created += r.users_created;
+      }
+      onDone && onDone();
+      if (dates[0] < S.f.from) S.f.from = dates[0];
+      if (dates[dates.length - 1] > S.f.to) S.f.to = dates[dates.length - 1];
+      await loadAdmin();
+      modal(`<h3>Nhập xong</h3><p>Thêm mới <b>${tot.inserted}</b> IMEI, cập nhật <b>${tot.updated}</b> IMEI.${tot.users_created ? `<br>Tạo mới <b>${tot.users_created}</b> tài khoản sale, mật khẩu: <b class="mono">${esc(pw)}</b>` : ''}</p>
+        ${tot.users_created ? '<p class="muted small">Gửi tên đăng nhập + mật khẩu cho từng sale (xem tab Tài khoản) và nhắc họ đổi mật khẩu.</p>' : ''}
+        <div class="acts"><button class="btn primary" data-x>OK</button></div>`, (m, close) => m.querySelector('[data-x]').onclick = close);
+    } catch (e) { fail(e); btn.disabled = false; $('#prog').textContent = tot.inserted + tot.updated ? `Đã nhập được ${tot.inserted + tot.updated} dòng trước khi lỗi` : ''; }
+  }
+
+  /* --- Tải file --- */
+  function renderFileImport() {
+    $('#imBody').innerHTML = `<div class="card"><h3>1. Chọn file Excel / CSV phân công</h3>
+      <p class="muted small" style="margin-top:0">File cần có các cột: <b>IMEI</b>, <b>Sale</b> (mã hoặc tên), <b>Ngày chấm</b>. Có thể thêm Shop, Kênh, Model, Ngày active, Ghi chú. Tên cột tiếng Việt có dấu hay không dấu đều nhận.</p>
       <div class="drop" id="drop" tabindex="0" role="button"><b>Bấm để chọn file</b> hoặc kéo thả vào đây<br><span class="muted small">.xlsx · .xls · .csv</span></div>
       <input type="file" id="fi" accept=".xlsx,.xls,.csv" class="hide">
       <div style="margin-top:10px"><button class="btn sm" id="tpl">Tải file mẫu</button></div></div>
@@ -598,36 +718,20 @@
     $('#dd').onchange = e => { I.defDate = e.target.value; renderImpBody(); };
     $('#dpw').oninput = e => { I.pw = e.target.value; };
     $('#cu').onchange = e => { I.createUsers = e.target.checked; renderImpBody(); };
-    $('#cancel').onclick = () => { S.imp = null; renderImport(); };
-    $('#go').onclick = async () => {
+    $('#cancel').onclick = () => { S.imp = null; renderFileImport(); };
+    $('#go').onclick = () => {
       if (I.createUsers && newSales.length && (I.pw || '').length < 6) { toast('Mật khẩu cho sale mới tối thiểu 6 ký tự', { error: true }); return; }
-      const btn = $('#go'); btn.disabled = true;
-      const batch = I.wb.file + ' · ' + new Date().toLocaleString('vi-VN');
-      const tot = { inserted: 0, updated: 0, users_created: 0 };
-      try {
-        for (let i = 0; i < res.out.length; i += 1000) {
-          $('#prog').textContent = `Đang nhập ${Math.min(i + 1000, res.out.length)}/${res.out.length}…`;
-          const r = await Api.importRows(res.out.slice(i, i + 1000), I.createUsers ? I.pw : null, batch);
-          tot.inserted += r.inserted; tot.updated += r.updated; tot.users_created += r.users_created;
-        }
-        S.imp = null;
-        const from = dates[0], to = dates[dates.length - 1];
-        if (from < S.f.from) S.f.from = from; if (to > S.f.to) S.f.to = to;
-        await loadAdmin();
-        modal(`<h3>Nhập xong</h3><p>Thêm mới <b>${tot.inserted}</b> IMEI, cập nhật <b>${tot.updated}</b> IMEI.${tot.users_created ? `<br>Tạo mới <b>${tot.users_created}</b> tài khoản sale, mật khẩu: <b class="mono">${esc(I.pw)}</b>` : ''}</p>
-          ${tot.users_created ? '<p class="muted small">Gửi tên đăng nhập + mật khẩu cho từng sale (xem tab Tài khoản) và nhắc họ đổi mật khẩu.</p>' : ''}
-          <div class="acts"><button class="btn primary" data-x>OK</button></div>`, (m, close) => m.querySelector('[data-x]').onclick = close);
-      } catch (e) { fail(e); btn.disabled = false; $('#prog').textContent = tot.inserted + tot.updated ? `Đã nhập được ${tot.inserted + tot.updated} dòng trước khi lỗi` : ''; }
+      runImport(res.out, I.createUsers ? I.pw : null, I.wb.file + ' · ' + new Date().toLocaleString('vi-VN'), $('#go'), () => { S.imp = null; });
     };
   }
   function template() {
     if (!window.XLSX) return;
     const t = Api.today(), t1 = Api.addDays(t, 1);
     const rows = [
-      ['Ngày chấm', 'Mã sale', 'Tên sale', 'Shop', 'IMEI', 'Model', 'Ghi chú'],
-      [fmtDate(t), 'sale01', 'Nguyễn Văn An', 'TGDĐ Lạng Sơn', '861234567890123', 'OPPO A3', ''],
-      [fmtDate(t), 'sale01', 'Nguyễn Văn An', 'TGDĐ Lạng Sơn', '861234567890131', 'OPPO A3', ''],
-      [fmtDate(t1), 'sale02', 'Trần Thị Bình', 'FPT Shop Bắc Ninh', '861234567890149', 'OPPO Reno12 F', 'Máy trưng bày'],
+      ['Ngày chấm', 'Mã sale', 'Tên sale', 'Shop', 'IMEI', 'Model', 'Kênh', 'Ngày active', 'Ghi chú'],
+      [fmtDate(t), 'sale01', 'Nguyễn Văn An', 'TGDĐ Lạng Sơn', '861234567890123', 'OPPO A3', 'TGDĐ', fmtDate(t), ''],
+      [fmtDate(t), 'sale01', 'Nguyễn Văn An', 'TGDĐ Lạng Sơn', '861234567890131', 'OPPO A3', 'TGDĐ', fmtDate(t), ''],
+      [fmtDate(t1), 'sale02', 'Trần Thị Bình', 'FPT Shop Bắc Ninh', '861234567890149', 'OPPO Reno12 F', 'FPT', '', 'Máy trưng bày'],
     ];
     const ws = XLSX.utils.aoa_to_sheet(rows);
     for (let r = 1; r < rows.length; r++) { const c = ws[XLSX.utils.encode_cell({ r, c: 4 })]; if (c) { c.t = 's'; c.z = '@'; } }
@@ -648,7 +752,7 @@
     $('#add').onclick = () => editUser(null);
     $$('[data-edit]').forEach(b => b.onclick = () => editUser(S.users.find(u => u.username === b.dataset.edit)));
   }
-  function editUser(u) {
+  function editUser(u, onSaved) {
     const isNew = !u; u = u || { username: '', full_name: '', role: 'sale', active: true };
     modal(`<h3>${isNew ? 'Thêm tài khoản' : 'Sửa tài khoản'}</h3>
       <label class="f">Tên đăng nhập (không dấu, không cách)</label><input type="text" id="uu" value="${esc(u.username)}" ${isNew ? '' : 'disabled'} autocapitalize="none">
@@ -663,8 +767,11 @@
       m.querySelector('[data-x]').onclick = close;
       m.querySelector('[data-ok]').onclick = async () => {
         try {
-          await Api.saveUser({ username: $('#uu', m).value, full_name: $('#un', m).value.trim(), role: $('#ur', m).value, password: $('#up', m).value, active: $('#ua', m).checked });
-          close(); toast('Đã lưu tài khoản'); S.users = await Api.users(); renderUsers();
+          const un = slug($('#uu', m).value);
+          await Api.saveUser({ username: un, full_name: $('#un', m).value.trim(), role: $('#ur', m).value, password: $('#up', m).value, active: $('#ua', m).checked });
+          close(); toast('Đã lưu tài khoản');
+          if (onSaved) return onSaved(un);
+          S.users = await Api.users(); renderUsers();
         } catch (e) { $('#ue', m).textContent = e.message; }
       };
     });

@@ -148,7 +148,8 @@
       const idx = new Map(d.tasks.map(x => [x.imei + '|' + x.date, x]));
       for (const r of rows) {
         const key = r.imei + '|' + r.date, ex = idx.get(key);
-        const v = { sale: r.sale.toLowerCase(), shop: r.shop || null, model: r.model || null, note: r.note || null };
+        const v = { sale: r.sale.toLowerCase(), shop: r.shop || null, model: r.model || null, note: r.note || null,
+          channel: r.channel || null, active_date: r.active_date || null };
         if (ex) { Object.assign(ex, v); updated++; }
         else { const n = Object.assign({ id: d.seq++, imei: r.imei, date: r.date, done: false, done_at: null, done_by: null }, v); d.tasks.push(n); idx.set(key, n); inserted++; }
       }
