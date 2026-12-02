@@ -5,11 +5,11 @@
 
 -- 1) Token của bot: Zalo Bot Manager → Thiết lập chung → Bot Token → copy.
 --    Thay chữ DÁN_BOT_TOKEN_VÀO_ĐÂY (giữ nguyên 2 dấu nháy ').
-select vault.create_secret('DÁN_BOT_TOKEN_VÀO_ĐÂY', 'zalo_bot_token');
+select vault.create_secret('hungha4412', 'zalo_bot_token');
 
 -- 2) Secret Token: chuỗi bí mật anh tự đặt (8–256 ký tự, không dùng tên/ngày sinh),
 --    PHẢI GIỐNG HỆT ô "Secret Token" trong Zalo Bot Manager → Thiết lập chung.
-select vault.create_secret('DÁN_SECRET_TOKEN_VÀO_ĐÂY', 'zalo_webhook_secret');
+select vault.create_secret('hungha4412', 'zalo_webhook_secret');
 
 -- 3) Địa chỉ web gắn vào tin nhắc (đã điền sẵn)
 insert into public.app_settings(key, value) values ('app_url', 'https://oppobnls.vercel.app/')
