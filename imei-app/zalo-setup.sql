@@ -11,13 +11,13 @@ select vault.create_secret('DÁN_TOKEN_VÀO_ĐÂY', 'zalo_bot_token');
 -- BƯỚC 2: Tạo mã bí mật cho webhook (tự sinh, không cần sửa)
 select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'zalo_webhook_secret');
 
--- BƯỚC 3: Địa chỉ app để gắn vào tin nhắc. Sửa thành link thật của anh.
-insert into public.app_settings(key, value) values ('app_url', 'https://TEN-MIEN-CUA-ANH/imei-app/')
+-- BƯỚC 3: Địa chỉ web để gắn vào tin nhắc (đã điền sẵn)
+insert into public.app_settings(key, value) values ('app_url', 'https://lop-6b02.vercel.app/imei-app/')
 on conflict (key) do update set value = excluded.value;
 
 -- BƯỚC 4: (sau khi đã tạo Edge Function zalo-webhook theo HUONG-DAN.md)
---         Thay XXXX bằng mã project Supabase của anh.
-select public.zalo_set_webhook('https://XXXX.supabase.co/functions/v1/zalo-webhook');
+--         (đã điền sẵn địa chỉ project cham-imei)
+select public.zalo_set_webhook('https://srqnztfxeaidhjvlnrjh.supabase.co/functions/v1/zalo-webhook');
 --   Xem Zalo trả lời gì (đợi vài giây rồi chạy):
 select id, status_code, content from net._http_response order by id desc limit 3;
 
