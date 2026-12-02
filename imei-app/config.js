@@ -4,5 +4,6 @@
 window.IMEI_CONFIG = {
   supabaseUrl: "",
   supabaseAnonKey: "",
+  zaloBotLink: "",          // Deeplink của Zalo Bot (Zalo Bot Manager → Thông tin → Chia sẻ → Deeplink)
   remindEveryMinutes: 120   // nhắc lại sau bao nhiêu phút nếu còn IMEI chưa chấm (khi app đang mở)
 };

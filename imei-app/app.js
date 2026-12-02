@@ -59,7 +59,7 @@
 
   /* ---------- trạng thái ---------- */
   const S = {
-    user: null, tasks: [], view: 'todo', q: '',
+    user: null, tasks: [], view: 'todo', q: '', zalo: null,
     tab: 'overview', f: { from: Api.addDays(Api.today(), -30), to: monthEnd(), sale: '', st: '', q: '' },
     all: [], users: [], showN: 200, sel: new Set(), imp: null,
   };
@@ -103,7 +103,8 @@
   function openMenu() {
     if ($('.menu')) { $('.menu').remove(); return; }
     const items = [['refresh', 'Làm mới dữ liệu']];
-    if (S.user.role === 'sale' && 'Notification' in window) items.push(['notify', 'Bật thông báo nhắc chấm']);
+    items.push(['zalo', 'Nhận nhắc qua Zalo']);
+    if (S.user.role === 'sale' && 'Notification' in window) items.push(['notify', 'Bật thông báo trên máy']);
     items.push(['pw', 'Đổi mật khẩu']);
     if (!Api.online && S.user.role === 'admin') items.push(['reset', 'Xoá dữ liệu dùng thử']);
     items.push(['out', 'Đăng xuất']);
@@ -117,6 +118,7 @@
       const k = e.target.dataset.k; if (!k) return; off();
       if (k === 'refresh') load();
       if (k === 'notify') enableNotify(true);
+      if (k === 'zalo') zaloModal();
       if (k === 'pw') changePw();
       if (k === 'out') { await Api.logout(); S.user = null; renderLogin(); }
       if (k === 'reset' && await confirmBox('Xoá dữ liệu dùng thử?', 'Toàn bộ dữ liệu trên trình duyệt này sẽ về mẫu ban đầu.', 'Xoá', true)) { Api.resetDemo(); await Api.logout(); renderLogin('Đã đặt lại dữ liệu mẫu.'); }
@@ -139,6 +141,52 @@
     });
   }
 
+  /* ---------- Liên kết Zalo ---------- */
+  function zaloModal() {
+    const link = cfg.zaloBotLink;
+    modal('<div id="zb"><div class="boot">Đang tải…</div></div>', async (m, close) => {
+      let timer = null;
+      const stop = () => { clearInterval(timer); timer = null; };
+      const obs = new MutationObserver(() => { if (!document.body.contains(m)) { stop(); obs.disconnect(); } });
+      obs.observe(document.body, { childList: true });
+      const box = $('#zb', m);
+      const linked = st => {
+        stop();
+        box.innerHTML = `<h3>Nhắc qua Zalo ✅</h3><p>Đã liên kết với Zalo <b>${esc(st.zalo_name || '')}</b>.</p>
+          <p class="muted small">${S.user.role === 'admin' ? 'Bot gửi báo cáo tiến độ cả đội lúc 9h sáng hằng ngày.' : 'Bot nhắc lúc 9h sáng hằng ngày nếu còn IMEI chưa chấm. Nhắn “imei” cho bot để xem danh sách bất cứ lúc nào.'}</p>
+          <div class="acts"><button class="btn danger" data-un>Huỷ liên kết</button><button class="btn primary" data-x>Đóng</button></div>`;
+        $('[data-x]', box).onclick = close;
+        $('[data-un]', box).onclick = async () => { try { await Api.zaloUnlink(); S.zalo = { linked: false }; close(); toast('Đã huỷ liên kết Zalo'); refreshZaloHint(); } catch (e) { fail(e); } };
+      };
+      try {
+        const st = await Api.zaloStatus();
+        if (st.linked) return linked(st);
+        const r = await Api.zaloCode();
+        box.innerHTML = `<h3>Nhận nhắc qua Zalo</h3>
+          <p>1. Mở bot Zalo${link ? '' : ' (hỏi quản lý tên bot)'} ${link ? `<br><a class="btn primary" style="margin-top:8px" href="${esc(link)}" target="_blank" rel="noopener">Mở bot trên Zalo</a>` : ''}</p>
+          <p>2. Gửi cho bot mã sau:</p>
+          <div style="display:flex;gap:10px;align-items:center"><b class="mono" style="font-size:32px;letter-spacing:.15em">${esc(r.code)}</b><button class="btn sm" data-cp>Sao chép</button></div>
+          <p class="muted small">Mã có hiệu lực 30 phút. Bot trả lời “Đã liên kết” là xong — màn hình này tự cập nhật.</p>
+          <div class="acts"><button class="btn" data-x>Đóng</button></div>`;
+        $('[data-cp]', box).onclick = () => copy(r.code);
+        $('[data-x]', box).onclick = close;
+        timer = setInterval(async () => {
+          try { const s2 = await Api.zaloStatus(); if (s2.linked) { S.zalo = s2; linked(s2); toast('Đã liên kết Zalo'); refreshZaloHint(); } } catch (e) {}
+        }, 4000);
+      } catch (e) {
+        box.innerHTML = `<h3>Nhận nhắc qua Zalo</h3><p class="err">${esc(e.message)}</p><div class="acts"><button class="btn" data-x>Đóng</button></div>`;
+        $('[data-x]', box).onclick = close;
+      }
+    });
+  }
+  async function refreshZaloHint() {
+    try { S.zalo = await Api.zaloStatus(); } catch (e) { S.zalo = null; }
+    const el = $('#zhint'); if (!el) return;
+    el.innerHTML = S.zalo && !S.zalo.linked && !S.zalo.demo
+      ? `<div class="alert mid"><span>💬</span><div>Nhận nhắc chấm IMEI qua <b>Zalo</b> lúc 9h sáng</div><button class="btn sm" id="zgo">Liên kết</button></div>` : '';
+    if ($('#zgo')) $('#zgo').onclick = zaloModal;
+  }
+
   function enter() { shell(); load(); }
   function load() { return S.user.role === 'admin' ? loadAdmin() : loadSale(); }
 
@@ -148,12 +196,12 @@
     catch (e) { $('#main').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="rt">Thử lại</button></div>`; $('#rt').onclick = loadSale; }
   }
   function renderSale() {
-    $('#main').innerHTML = `<div id="sum"></div>
+    $('#main').innerHTML = `<div id="sum"></div><div id="zhint"></div>
       <div class="tabs" id="tabs"></div>
       <div style="margin-top:12px"><input type="search" id="q" placeholder="Tìm IMEI, shop, model…" value="${esc(S.q)}"></div>
       <div id="list"></div>`;
     $('#q').oninput = e => { S.q = e.target.value; renderList(); };
-    renderSummary(); renderTabs(); renderList();
+    renderSummary(); renderTabs(); renderList(); refreshZaloHint();
   }
   function renderSummary() {
     const c = counts(S.tasks);
@@ -591,9 +639,10 @@
   /* ---------- Tài khoản ---------- */
   function renderUsers() {
     $('#ab').innerHTML = `<div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">Tài khoản (${S.users.length})</h3><button class="btn primary" id="add">+ Thêm tài khoản</button></div>
-      <div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+      <div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Zalo</th><th></th></tr></thead><tbody>
       ${S.users.map(u => `<tr><td class="mono">${esc(u.username)}</td><td>${esc(u.full_name || '')}</td><td>${u.role === 'admin' ? 'Quản lý' : 'Sale'}</td>
         <td>${u.active ? '<span class="pill done">Hoạt động</span>' : '<span class="pill late">Đã khoá</span>'}</td>
+        <td>${u.zalo ? `<span class="pill done">${esc(u.zalo)}</span>` : '<span class="muted small">Chưa liên kết</span>'}</td>
         <td><button class="btn sm" data-edit="${esc(u.username)}">Sửa / đặt lại mật khẩu</button></td></tr>`).join('')}
       </tbody></table></div></div>`;
     $('#add').onclick = () => editUser(null);

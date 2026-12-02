@@ -37,6 +37,34 @@ Mở `index.html` qua web. Khi `config.js` còn trống, app chạy **chế đ�
 5. Đăng nhập `admin` / `admin123` → **đổi mật khẩu ngay** (menu ☰ → Đổi mật khẩu).
 6. Gửi đường link cho sale. Trên điện thoại, sale mở link bằng Chrome/Safari → **Thêm vào màn hình chính** để dùng như một app, rồi bấm **Bật nhắc**.
 
+## Nhắc chấm qua Zalo lúc 9h sáng
+
+Mỗi sáng 9h, bot Zalo tự gửi cho từng sale còn IMEI chưa chấm (quá hạn và hôm nay), liệt kê theo ngày, shop và IMEI. Sale đã chấm đủ thì **không** nhận tin. Tài khoản quản lý đã liên kết Zalo nhận **báo cáo tiến độ cả đội**.
+
+**Cài một lần (anh làm, khoảng 10 phút, sau khi đã cài Supabase ở trên):**
+
+1. **Lấy token bot**: Zalo Bot Manager → bot "Bot TRẦN TUẤN HƯNG" → *Thiết lập chung* → copy **Token**. ⚠️ Token như mật khẩu của bot: **không gửi qua chat cho ai**, chỉ dán vào Supabase ở bước 3.
+2. **Tạo Edge Function**: Supabase → *Edge Functions* → *Deploy a new function* → *Via Editor* → đặt tên **`zalo-webhook`** → xoá code mẫu, dán toàn bộ nội dung file `zalo-webhook/index.ts` → *Deploy*. Sau đó vào *Details/Settings* của function, **tắt "Verify JWT"** (Enforce JWT verification) → Save.
+3. **Chạy file `zalo-setup.sql`** trong SQL Editor, lần lượt từng bước (bôi đen đoạn của bước đó rồi bấm Run):
+   - Bước 1: dán token vào chỗ `DÁN_TOKEN_VÀO_ĐÂY`
+   - Bước 2: tạo mã bí mật webhook (không cần sửa)
+   - Bước 3: sửa link app thật của anh
+   - Bước 4: sửa `XXXX` thành mã project Supabase. Chạy lệnh xem kết quả: thấy `status_code` = 200 là Zalo đã nhận.
+   - Bước 5: hẹn giờ 9h sáng hằng ngày
+4. Dán **Deeplink** của bot (Zalo Bot Manager → Thông tin → Chia sẻ → Deeplink) vào `zaloBotLink` trong `config.js`.
+
+**Mỗi sale liên kết một lần:**
+
+1. Mở app → menu ☰ → **Nhận nhắc qua Zalo** (hoặc bấm **Liên kết** ở dòng gợi ý màu cam).
+2. Bấm **Mở bot trên Zalo** → gửi **mã 6 số** hiện trên app cho bot.
+3. Bot trả lời "✅ Đã liên kết" là xong. Tab **Tài khoản** của quản lý hiện cột Zalo để anh biết ai đã liên kết.
+
+Lệnh nhắn cho bot: `imei` (xem ngay danh sách cần chấm, quản lý nhận báo cáo cả đội), `huỷ` (ngừng nhận nhắc).
+
+Thử gửi ngay, không cần đợi 9h: chạy `select public.zalo_send_reminders();` trong SQL Editor.
+
+Gói miễn phí của Zalo Bot có giới hạn số người dùng và số tin mỗi tháng (theo một nguồn cộng đồng là khoảng 50 người mỗi bot, 3.000 tin mỗi tháng). Anh xem đúng con số trong Zalo Bot Manager. Mỗi người chỉ nhận 1 tin/ngày nên vẫn trong giới hạn.
+
 ## Mẫu file phân công
 
 Tab **Nhập file** có nút **Tải file mẫu**. Ví dụ:
@@ -51,5 +79,5 @@ Tab **Nhập file** có nút **Tải file mẫu**. Ví dụ:
 
 ## Lưu ý
 
-- Thông báo hệ thống trên điện thoại hoạt động khi app đang mở hoặc chạy nền. Muốn nhắc cả khi sale đã tắt hẳn app (gửi qua Zalo/Telegram hoặc Web Push) thì cần thêm máy chủ gửi tin theo giờ. Đây là bước nâng cấp sau.
+- Thông báo trên điện thoại (nút "Bật thông báo trên máy") chỉ chạy khi app đang mở hoặc chạy nền. Nhắc qua Zalo thì chạy cả khi sale đã tắt app.
 - Mật khẩu được mã hoá (bcrypt) trong cơ sở dữ liệu. Mọi thao tác đều qua hàm có kiểm tra quyền: sale chỉ thấy và chấm được IMEI của chính mình.

@@ -15,6 +15,11 @@ create table if not exists public.app_users (
   created_at    timestamptz not null default now()
 );
 
+alter table public.app_users add column if not exists zalo_chat_id  text unique;
+alter table public.app_users add column if not exists zalo_name     text;
+alter table public.app_users add column if not exists zalo_code     text;
+alter table public.app_users add column if not exists zalo_code_exp timestamptz;
+
 create table if not exists public.app_sessions (
   token      text primary key,
   user_id    bigint not null references public.app_users(id) on delete cascade,
@@ -206,7 +211,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   perform _admin(p_token);
   return coalesce((select jsonb_agg(jsonb_build_object('username',username,'full_name',full_name,
-           'role',role,'active',active,'created_at',created_at) order by role, username) from app_users), '[]'::jsonb);
+           'role',role,'active',active,'created_at',created_at,'zalo',zalo_name) order by role, username) from app_users), '[]'::jsonb);
 end $$;
 
 -- p_password để trống = giữ nguyên mật khẩu (bắt buộc khi tạo mới)
@@ -249,3 +254,190 @@ to anon;
 insert into public.app_users(username, full_name, password_hash, role)
 values ('admin', 'Quản lý', extensions.crypt('admin123', extensions.gen_salt('bf')), 'admin')
 on conflict (username) do nothing;
+
+-- =====================================================================
+--  NHẮC CHẤM QUA ZALO BOT
+--  (cần thêm các bước trong file zalo-setup.sql sau khi chạy file này)
+-- =====================================================================
+create extension if not exists pg_net;
+create extension if not exists pg_cron;
+
+create table if not exists public.app_settings (key text primary key, value text);
+alter table public.app_settings enable row level security;
+revoke all on public.app_settings from anon, authenticated;
+
+create or replace function public._vn_today() returns date language sql stable as $$
+  select (now() at time zone 'Asia/Ho_Chi_Minh')::date
+$$;
+
+create or replace function public._secret(p_name text) returns text
+language sql security definer set search_path = public as $$
+  select decrypted_secret from vault.decrypted_secrets where name = p_name limit 1
+$$;
+
+-- Gửi 1 tin Zalo (bất đồng bộ qua pg_net). Kết quả xem ở bảng net._http_response
+create or replace function public._zalo_send(p_chat_id text, p_text text) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare tk text := _secret('zalo_bot_token');
+begin
+  if tk is null then raise exception 'Chưa lưu token Zalo Bot (xem zalo-setup.sql)'; end if;
+  return net.http_post(
+    url := 'https://bot-api.zaloplatforms.com/bot' || tk || '/sendMessage',
+    body := jsonb_build_object('chat_id', p_chat_id, 'text', left(p_text, 1990)),
+    headers := '{"Content-Type":"application/json"}'::jsonb);
+end $$;
+
+-- Nội dung nhắc cho 1 sale; trả về null nếu đã chấm đủ
+create or replace function public._zalo_digest(p_username text) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  u public.app_users; d date := _vn_today(); n_late int; n_today int; txt text; g record; url text;
+  list_imei boolean;
+begin
+  select * into u from app_users where username = p_username;
+  select count(*) filter (where task_date < d), count(*) filter (where task_date = d)
+    into n_late, n_today from imei_tasks where sale_username = p_username and not done and task_date <= d;
+  if n_late + n_today = 0 then return null; end if;
+  list_imei := n_late + n_today <= 15;
+  txt := '🔔 NHẮC CHẤM IMEI – ' || to_char(d, 'DD/MM/YYYY') || E'\n'
+      || 'Chào ' || coalesce(u.full_name, u.username) || ', bạn còn ' || (n_late + n_today) || ' IMEI chưa chấm:' || E'\n';
+  for g in
+    select task_date, coalesce(shop, '(chưa ghi shop)') shop, count(*) n, string_agg(imei, E'\n   ' order by imei) imeis
+      from imei_tasks where sale_username = p_username and not done and task_date <= d
+     group by 1, 2 order by 1, 2
+  loop
+    txt := txt || E'\n' || case when g.task_date < d then '⚠️ Quá hạn ' else '📅 Hôm nay ' end
+        || to_char(g.task_date, 'DD/MM') || ' · ' || g.shop || ': ' || g.n || ' IMEI'
+        || case when list_imei then E'\n   ' || g.imeis else '' end;
+  end loop;
+  select value into url from app_settings where key = 'app_url';
+  txt := txt || E'\n\n' || '👉 Chấm xong nhớ tích "đã chấm" trong app' || coalesce(': ' || url, '') || E'\n' || 'Nhắn "imei" để xem lại danh sách.';
+  return txt;
+end $$;
+
+-- Báo cáo tiến độ cả đội cho quản lý
+create or replace function public._zalo_team_digest() returns text
+language plpgsql security definer set search_path = public as $$
+declare d date := _vn_today(); txt text; r record; ok text; tl int; tt int;
+begin
+  select count(*) filter (where task_date < d and not done), count(*) filter (where task_date = d and not done)
+    into tl, tt from imei_tasks where task_date <= d;
+  txt := '📊 TIẾN ĐỘ CHẤM IMEI – ' || to_char(d, 'DD/MM/YYYY') || E'\n'
+      || 'Hôm nay chưa chấm: ' || tt || ' · Quá hạn: ' || tl || E'\n';
+  for r in
+    select coalesce(a.full_name, t.sale_username) nm,
+           count(*) filter (where t.task_date < d) l, count(*) filter (where t.task_date = d) h
+      from imei_tasks t left join app_users a on a.username = t.sale_username
+     where not t.done and t.task_date <= d
+     group by 1 order by 2 desc, 3 desc, 1
+  loop
+    txt := txt || E'\n• ' || r.nm || ': ' || case when r.l > 0 then 'quá hạn ' || r.l || ', ' else '' end || 'hôm nay ' || r.h;
+  end loop;
+  select string_agg(distinct coalesce(a.full_name, t.sale_username), ', ') into ok
+    from imei_tasks t left join app_users a on a.username = t.sale_username
+   where t.task_date = d
+     and not exists (select 1 from imei_tasks x where x.sale_username = t.sale_username and not x.done and x.task_date <= d);
+  if ok is not null then txt := txt || E'\n\n✅ Đã chấm đủ: ' || ok; end if;
+  if tl + tt = 0 then txt := txt || E'\n🎉 Cả đội đã chấm đủ!'; end if;
+  return txt;
+end $$;
+
+-- Chạy hằng ngày lúc 9h (lịch đặt trong zalo-setup.sql)
+create or replace function public.zalo_send_reminders() returns int
+language plpgsql security definer set search_path = public as $$
+declare u record; msg text; n int := 0;
+begin
+  for u in select * from app_users where active and zalo_chat_id is not null loop
+    msg := case when u.role = 'admin' then _zalo_team_digest() else _zalo_digest(u.username) end;
+    if msg is not null then perform _zalo_send(u.zalo_chat_id, msg); n := n + 1; end if;
+  end loop;
+  return n;
+end $$;
+
+-- Sale lấy mã liên kết trong app
+create or replace function public.zalo_link_code(p_token text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users; c text;
+begin
+  u := _auth(p_token);
+  c := lpad((floor(random() * 1000000))::int::text, 6, '0');
+  update app_users set zalo_code = c, zalo_code_exp = now() + interval '30 minutes' where id = u.id;
+  return jsonb_build_object('code', c, 'linked', u.zalo_chat_id is not null, 'zalo_name', u.zalo_name);
+end $$;
+
+create or replace function public.zalo_status(p_token text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users;
+begin
+  u := _auth(p_token);
+  return jsonb_build_object('linked', u.zalo_chat_id is not null, 'zalo_name', u.zalo_name);
+end $$;
+
+create or replace function public.zalo_unlink(p_token text) returns void
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users;
+begin
+  u := _auth(p_token);
+  update app_users set zalo_chat_id = null, zalo_name = null where id = u.id;
+end $$;
+
+-- Xử lý tin nhắn người dùng gửi tới bot (gọi từ Edge Function zalo-webhook)
+create or replace function public.zalo_handle_update(p_secret text, p_body jsonb) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  ev jsonb := coalesce(p_body->'result', p_body);
+  msg jsonb := ev->'message';
+  chat text := coalesce(msg->'chat'->>'id', msg->'from'->>'id');
+  who text := msg->'from'->>'display_name';
+  txt text := lower(trim(coalesce(msg->>'text', '')));
+  u public.app_users; reply text;
+begin
+  if coalesce(p_secret, '') = '' or p_secret is distinct from _secret('zalo_webhook_secret') then
+    raise exception 'Sai mã bí mật webhook' using errcode = '28000';
+  end if;
+  if chat is null then return 'bỏ qua'; end if;
+  select * into u from app_users where zalo_chat_id = chat and active;
+
+  if txt ~ '^\d{6}$' then
+    select * into u from app_users where zalo_code = txt and zalo_code_exp > now() and active;
+    if u.id is null then
+      reply := '❌ Mã không đúng hoặc đã hết hạn (30 phút). Vào app → menu ☰ → "Nhận nhắc qua Zalo" để lấy mã mới.';
+    else
+      update app_users set zalo_chat_id = null, zalo_name = null where zalo_chat_id = chat and id <> u.id;
+      update app_users set zalo_chat_id = chat, zalo_name = coalesce(who, 'Zalo'), zalo_code = null, zalo_code_exp = null where id = u.id;
+      reply := '✅ Đã liên kết Zalo với tài khoản ' || u.username || ' (' || coalesce(u.full_name, '') || ').' || E'\n'
+            || case when u.role = 'admin' then 'Bot sẽ gửi báo cáo tiến độ cả đội lúc 9h sáng hằng ngày.'
+                    else 'Bot sẽ nhắc bạn lúc 9h sáng hằng ngày nếu còn IMEI chưa chấm.' end
+            || E'\n' || 'Nhắn "imei" để xem ngay.';
+    end if;
+  elsif u.id is null then
+    reply := '👋 Chào bạn! Để nhận nhắc chấm IMEI: mở app chấm IMEI → menu ☰ → "Nhận nhắc qua Zalo", rồi gửi mã 6 số vào đây.';
+  elsif txt in ('imei', '/imei', 'kiểm tra', 'kiem tra', 'kt', 'xem') then
+    reply := case when u.role = 'admin' then _zalo_team_digest()
+                  else coalesce(_zalo_digest(u.username), '👍 Bạn đã chấm đủ, không còn IMEI cần chấm.') end;
+  elsif txt in ('hủy', 'huỷ', 'huy', 'hủy liên kết', 'huy lien ket') then
+    update app_users set zalo_chat_id = null, zalo_name = null where id = u.id;
+    reply := 'Đã huỷ liên kết. Bạn sẽ không nhận nhắc qua Zalo nữa.';
+  else
+    reply := 'Bạn đang liên kết với tài khoản ' || u.username || '.' || E'\n'
+          || '• Nhắn "imei" để xem IMEI cần chấm' || E'\n' || '• Nhắn "huỷ" để ngừng nhận nhắc';
+  end if;
+
+  perform _zalo_send(chat, reply);
+  return 'ok';
+end $$;
+
+-- Đăng ký địa chỉ webhook với Zalo (gọi 1 lần trong zalo-setup.sql)
+create or replace function public.zalo_set_webhook(p_url text) returns bigint
+language plpgsql security definer set search_path = public as $$
+begin
+  return net.http_post(
+    url := 'https://bot-api.zaloplatforms.com/bot' || _secret('zalo_bot_token') || '/setWebhook',
+    body := jsonb_build_object('url', p_url, 'secret_token', _secret('zalo_webhook_secret')),
+    headers := '{"Content-Type":"application/json"}'::jsonb);
+end $$;
+
+revoke execute on function public._secret(text), public._zalo_send(text,text), public._zalo_digest(text),
+  public._zalo_team_digest(), public.zalo_send_reminders(), public.zalo_set_webhook(text) from public, anon, authenticated;
+grant execute on function public.zalo_link_code(text), public.zalo_status(text), public.zalo_unlink(text),
+  public.zalo_handle_update(text, jsonb) to anon;
