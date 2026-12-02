@@ -305,12 +305,17 @@ begin
   txt := '🔔 NHẮC CHẤM IMEI – ' || to_char(d, 'DD/MM/YYYY') || E'\n'
       || 'Chào ' || coalesce(u.full_name, u.username) || ', bạn còn ' || (n_late + n_today) || ' IMEI chưa chấm:' || E'\n';
   for g in
-    select task_date, coalesce(shop, channel, '(chưa ghi shop)') shop, count(*) n, string_agg(imei, E'\n   ' order by imei) imeis
+    select task_date, coalesce(shop, channel, '(chưa ghi shop)') shop, count(*) n, string_agg(imei, E'\n   ' order by imei) imeis,
+           min(active_date) + coalesce((select value::int from app_settings where key = 'deadline_days'), 6) han
       from imei_tasks where sale_username = p_username and not done and task_date <= d
      group by 1, 2 order by 1, 2
   loop
     txt := txt || E'\n' || case when g.task_date < d then '⚠️ Quá hạn ' else '📅 Hôm nay ' end
         || to_char(g.task_date, 'DD/MM') || ' · ' || g.shop || ': ' || g.n || ' IMEI'
+        || case when g.han is null then ''
+                when g.han < d then E'\n   ⏰ ĐÃ QUÁ HẠN CHẤM sau active ' || (d - g.han) || ' ngày'
+                when g.han = d then E'\n   ⏰ Hôm nay là hạn chót chấm'
+                else E'\n   ⏰ Hạn chấm ' || to_char(g.han, 'DD/MM') || ' (còn ' || (g.han - d) || ' ngày)' end
         || case when list_imei then E'\n   ' || g.imeis else '' end;
   end loop;
   select value into url from app_settings where key = 'app_url';

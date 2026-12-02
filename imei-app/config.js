@@ -4,6 +4,7 @@
 window.IMEI_CONFIG = {
   supabaseUrl: "https://srqnztfxeaidhjvlnrjh.supabase.co",
   supabaseAnonKey: "sb_publishable_ouAlKIwzn40sjU4Njlu96Q_k5Emlqdg",
+  deadlineDays: 6,          // hạn chấm: trong N ngày kể từ ngày sau ngày active
   zaloBotLink: "",          // Deeplink của Zalo Bot (Zalo Bot Manager → Thông tin → Chia sẻ → Deeplink)
   remindEveryMinutes: 120   // nhắc lại sau bao nhiêu phút nếu còn IMEI chưa chấm (khi app đang mở)
 };
