@@ -404,10 +404,10 @@
     } catch (e) { $('#main').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="rt">Thử lại</button></div>`; $('#rt').onclick = loadAdmin; }
   }
   function renderAdmin() {
-    const T = [['overview', 'Tổng quan'], ['list', 'Danh sách IMEI'], ['import', 'Nhập file'], ['users', 'Tài khoản']];
+    const T = [['overview', 'Tổng quan'], ['list', 'Danh sách IMEI'], ['import', 'Nhập file'], ['recon', 'Đối chiếu báo cáo'], ['users', 'Tài khoản']];
     $('#main').innerHTML = `<div class="tabs" id="at">${T.map(([k, t]) => `<button class="tab${S.tab === k ? ' on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="ab"></div>`;
     $$('#at .tab').forEach(b => b.onclick = () => { S.tab = b.dataset.t; renderAdmin(); });
-    ({ overview: renderOverview, list: renderAList, import: renderImport, users: renderUsers })[S.tab]();
+    ({ overview: renderOverview, list: renderAList, import: renderImport, recon: renderRecon, users: renderUsers })[S.tab]();
   }
   /* Chọn theo tháng */
   const ym = d => d.slice(0, 7);
@@ -883,6 +883,143 @@
     ws['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 20 }, { wch: 22 }, { wch: 18 }, { wch: 16 }, { wch: 16 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Phan cong');
     XLSX.writeFile(wb, 'mau-phan-cong-cham-imei.xlsx');
+  }
+
+  /* ---------- Đối chiếu báo cáo center ---------- */
+  const RC_COLS = {
+    imei: ['imei', 'soimei'], name: ['nvbaoso', 'nhanvienbaoso', 'tennvbaoso', 'nhanvien'], code: ['codenvbaoso', 'manvbaoso', 'codenv', 'manv'],
+    date: ['timingdate', 'ngaybaoso', 'ngaycham', 'timing'], active: ['activationdate', 'ngayactive', 'activedate', 'ngaykichhoat'],
+    store: ['store', 'shop', 'cuahang'], model: ['model'],
+  };
+  function parseReport(aoa) {
+    const hi = aoa.slice(0, 15).findIndex(r => r.some(c => norm(c).includes('imei')));
+    if (hi < 0) throw new Error('Không tìm thấy cột IMEI trong file báo cáo');
+    const nh = aoa[hi].map(norm), col = {};
+    for (const [k, keys] of Object.entries(RC_COLS)) {
+      let i = nh.findIndex(h => keys.includes(h));
+      if (i < 0) i = nh.findIndex(h => keys.some(x => x.length >= 5 && h.includes(x)));
+      col[k] = i;
+    }
+    if (col.date < 0) throw new Error('Không tìm thấy cột ngày báo số (Timing Date)');
+    const v = (r, k) => col[k] >= 0 ? String(r[col[k]]).trim() : '';
+    const rows = [];
+    for (const r of aoa.slice(hi + 1)) {
+      const imei = cleanImei(r[col.imei]); if (!imei) continue;
+      rows.push({ imei, name: v(r, 'name'), code: v(r, 'code'), date: parseDate(r[col.date]), active: col.active >= 0 ? parseDate(r[col.active]) : null,
+        store: v(r, 'store'), model: v(r, 'model') });
+    }
+    return rows;
+  }
+  const dDiff = (a, b) => Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 864e5);
+  const localDay = iso => iso ? Api.ymd(new Date(iso)) : '';
+  async function computeRecon() {
+    const R = S.recon, rep = R.rep;
+    const dates = rep.map(r => r.date).filter(Boolean).sort();
+    if (!dates.length) throw new Error('Cột ngày báo số không đọc được ngày nào');
+    R.from = dates[0]; R.to = dates[dates.length - 1];
+    const [tasks, users] = await Promise.all([Api.adminTasks({ from: Api.addDays(R.from, -60), to: Api.addDays(R.to, 30) }), Api.users()]);
+    S.users = users;
+    const byImei = new Map();
+    for (const t of tasks) { if (!byImei.has(t.imei)) byImei.set(t.imei, []); byImei.get(t.imei).push(t); }
+    const inRep = new Set(rep.map(r => r.imei));
+    const out = { miss: [], wrong: [], untick: [], outside: [], ok: [], dupRep: rep.length - inRep.size };
+    for (const r of rep) {
+      const c = byImei.get(r.imei);
+      if (!c) { out.outside.push({ r }); continue; }
+      const t = r.date ? c.slice().sort((a, b) => Math.abs(dDiff(a.date, r.date)) - Math.abs(dDiff(b.date, r.date)))[0] : c[0];
+      const wrong = r.date && t.date !== r.date;
+      if (wrong) out.wrong.push({ t, r });
+      if (!t.done) out.untick.push({ t, r });
+      if (!wrong && t.done) out.ok.push({ t, r });
+    }
+    for (const t of tasks) {
+      if (!t.done || inRep.has(t.imei)) continue;
+      const dd = localDay(t.done_at);
+      if ((t.date >= R.from && t.date <= R.to) || (dd >= R.from && dd <= R.to)) out.miss.push({ t });
+    }
+    R.res = out;
+  }
+  function renderRecon() {
+    $('#ab').innerHTML = `<div class="card"><h3>Đối chiếu báo cáo center</h3>
+      <p class="muted small" style="margin-top:0">Tải file báo cáo IMEI báo số từ hệ thống center (.xlsx/.csv, có cột <b>Imei</b>, <b>NV báo số</b>, <b>Timing Date</b>, <b>Store</b>…).
+      App so với IMEI đã phân công / đã tích chấm và cảnh báo chỗ lệch.</p>
+      <div class="drop" id="rdrop" tabindex="0" role="button"><b>Bấm để chọn file báo cáo</b> hoặc kéo thả vào đây<br><span class="muted small">.xlsx · .xls · .csv</span></div>
+      <input type="file" id="rfi" accept=".xlsx,.xls,.csv" class="hide"></div><div id="rbody"></div>`;
+    const fi = $('#rfi'), drop = $('#rdrop');
+    drop.onclick = () => fi.click();
+    drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } };
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) loadReport(e.dataTransfer.files[0]); };
+    fi.onchange = () => { if (fi.files[0]) loadReport(fi.files[0]); fi.value = ''; };
+    if (S.recon && S.recon.res) renderReconBody();
+  }
+  async function loadReport(file) {
+    if (!window.XLSX) { toast('Thư viện Excel chưa tải xong, thử lại sau giây lát', { error: true }); return; }
+    $('#rbody').innerHTML = '<div class="boot">Đang đối chiếu…</div>';
+    try {
+      const wb = await readFile(file);
+      S.recon = { file: file.name, rep: parseReport(wb.sheets[0].aoa) };
+      await computeRecon(); renderReconBody();
+    } catch (e) { $('#rbody').innerHTML = ''; fail(new Error('Không đối chiếu được: ' + e.message)); }
+  }
+  function reconTable(items, kind) {
+    if (!items.length) return '<p class="muted">Không có.</p>';
+    const head = { miss: ['IMEI', 'Sale (app)', 'Shop / Kênh', 'Ngày phân công', 'Tích chấm lúc'],
+      wrong: ['IMEI', 'Sale (app)', 'NV báo số', 'Ngày phân công', 'Ngày báo số', 'Lệch', 'App'],
+      untick: ['IMEI', 'Sale (app)', 'NV báo số', 'Ngày phân công', 'Ngày báo số', 'Store'],
+      outside: ['IMEI', 'NV báo số', 'Model', 'Ngày báo số', 'Store'] }[kind];
+    const row = ({ t, r }) => {
+      const sale = t ? esc(userName(t.sale)) : '', shop = t ? esc([t.shop, t.channel].filter(Boolean).join(' · ')) : '';
+      const nv = r ? `${esc(r.name)}${r.code ? ` <span class="muted small">${esc(r.code)}</span>` : ''}` : '';
+      if (kind === 'miss') return [esc(t.imei), sale, shop, fmtDate(t.date), fmtTime(t.done_at)];
+      if (kind === 'wrong') { const n = dDiff(r.date, t.date); return [esc(r.imei), sale, nv, fmtDate(t.date), fmtDate(r.date),
+        `<span class="pill ${n < 0 ? 'today' : 'late'}">${n < 0 ? `Sớm ${-n} ngày` : `Muộn ${n} ngày`}</span>`, t.done ? 'Đã tích' : '<span class="pill today">Chưa tích</span>']; }
+      if (kind === 'untick') return [esc(r.imei), sale, nv, fmtDate(t.date), r.date ? fmtDate(r.date) : '', esc(r.store)];
+      return [esc(r.imei), nv, esc(r.model), r.date ? fmtDate(r.date) : '', esc(r.store)];
+    };
+    return `<div class="tbl-wrap"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>
+      ${items.slice(0, 300).map(it => `<tr>${row(it).map((c, i) => `<td${i === 0 ? ' class="mono"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      ${items.length > 300 ? `<p class="muted small">Hiện 300/${items.length} dòng — xuất Excel để xem đủ.</p>` : ''}`;
+  }
+  function renderReconBody() {
+    const R = S.recon, x = R.res;
+    const sec = (kind, cls, icon, title, desc, items, open, action) => `<details class="card" ${open ? 'open' : ''}>
+      <summary style="cursor:pointer"><b>${icon} ${title}</b> <span class="pill ${items.length ? cls : 'done'}">${items.length}</span></summary>
+      <p class="muted small">${desc}</p>${items.length && action ? `<div style="margin:8px 0">${action}</div>` : ''}${reconTable(items, kind)}</details>`;
+    $('#rbody').innerHTML = `<div class="card"><h3>Kết quả — <span class="muted">${esc(R.file)}</span></h3>
+      <p class="small muted" style="margin-top:0">${R.rep.length} dòng báo cáo · ngày báo số ${fmtDate(R.from)} → ${fmtDate(R.to)}${x.dupRep ? ` · ${x.dupRep} IMEI lặp trong báo cáo` : ''}</p>
+      <div class="stats">
+        <div class="stat late"><b>${x.miss.length}</b><span>🔴 Tích nhưng báo cáo không có</span></div>
+        <div class="stat today"><b>${x.wrong.length}</b><span>🟠 Báo số sai ngày phân công</span></div>
+        <div class="stat next"><b>${x.untick.length}</b><span>🟡 Có báo cáo, app chưa tích</span></div>
+        <div class="stat done"><b>${x.ok.length}</b><span>✅ Khớp</span></div>
+      </div>
+      ${x.miss.length ? `<div class="alert bad"><span>🚨</span><div><b>${x.miss.length} IMEI đã tích "đã chấm" trên app nhưng KHÔNG có trong báo cáo center</b> — có thể sale tích nhầm hoặc chấm chưa thành công. Kiểm tra ngay!</div></div>` : ''}
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="rexp">Xuất Excel kết quả</button><button class="btn" id="rre">Đối chiếu lại</button></div></div>
+      ${sec('miss', 'late', '🔴', 'Đã tích chấm trên app nhưng báo cáo KHÔNG có', `IMEI đã tích, ngày phân công hoặc ngày tích nằm trong khoảng ${fmtDate(R.from)} → ${fmtDate(R.to)}, nhưng không có trong file báo cáo. Bỏ tích để IMEI quay lại danh sách cần chấm của sale (bot sẽ nhắc).`, x.miss, true, '<button class="btn danger" id="runmark">Bỏ tích các IMEI này (để sale chấm lại)</button>')}
+      ${sec('wrong', 'today', '🟠', 'Báo số không đúng ngày phân công', 'Ngày báo số (Timing Date) trong báo cáo khác ngày chấm được phân công trên app.', x.wrong, true)}
+      ${sec('untick', 'next', '🟡', 'Có trong báo cáo nhưng app chưa tích', 'Sale đã báo số nhưng quên tích "đã chấm" trên app.', x.untick, false, '<button class="btn" id="rmark">Đánh dấu đã chấm các IMEI này</button>')}
+      ${sec('outside', 'next', '⚪', 'Có trong báo cáo nhưng không được phân công trên app', 'IMEI không có trong danh sách phân công (60 ngày trước → 30 ngày sau khoảng báo cáo).', x.outside, false)}`;
+    $('#rre').onclick = async () => { try { await computeRecon(); renderReconBody(); toast('Đã đối chiếu lại'); } catch (e) { fail(e); } };
+    $('#rexp').onclick = exportRecon;
+    if ($('#runmark')) $('#runmark').onclick = async () => {
+      if (!await confirmBox('Bỏ tích đã chấm?', `${x.miss.length} IMEI sẽ chuyển về "chưa chấm" để sale chấm lại.`, 'Bỏ tích', true)) return;
+      try { await Api.setDone(x.miss.map(i => i.t.id), false); await computeRecon(); renderReconBody(); toast('Đã bỏ tích'); } catch (e) { fail(e); }
+    };
+    if ($('#rmark')) $('#rmark').onclick = async () => {
+      if (!await confirmBox('Đánh dấu đã chấm?', `${x.untick.length} IMEI có trong báo cáo sẽ được đánh dấu "đã chấm".`, 'Đánh dấu')) return;
+      try { await Api.setDone(x.untick.map(i => i.t.id), true); await computeRecon(); renderReconBody(); toast('Đã đánh dấu'); } catch (e) { fail(e); }
+    };
+  }
+  function exportRecon() {
+    const R = S.recon, x = R.res, wb = XLSX.utils.book_new();
+    const base = ({ t, r }) => ({ 'IMEI': (t || r).imei, 'Sale (app)': t ? userName(t.sale) : '', 'Shop / Kênh': t ? [t.shop, t.channel].filter(Boolean).join(' · ') : '',
+      'Ngày phân công': t ? fmtDate(t.date) : '', 'Tích chấm lúc': t ? fmtTime(t.done_at) : '', 'NV báo số': r ? r.name : '', 'Code NV': r ? r.code : '',
+      'Ngày báo số': r && r.date ? fmtDate(r.date) : '', 'Store': r ? r.store : '', 'Model': r ? r.model : (t && t.model) || '' });
+    const add = (name, items) => { const ws = XLSX.utils.json_to_sheet(items.length ? items.map(base) : [{ 'IMEI': 'Không có' }]); ws['!cols'] = Array(10).fill({ wch: 18 }); XLSX.utils.book_append_sheet(wb, ws, name); };
+    add('Tich nhung BC khong co', x.miss); add('Sai ngay phan cong', x.wrong); add('BC co - app chua tich', x.untick); add('Ngoai phan cong', x.outside); add('Khop', x.ok);
+    XLSX.writeFile(wb, `doi-chieu-imei_${R.from}_${R.to}.xlsx`);
   }
 
   /* ---------- Tài khoản ---------- */
