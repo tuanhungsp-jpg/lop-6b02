@@ -1,0 +1,10 @@
+{
+  "name": "Chấm IMEI",
+  "short_name": "Chấm IMEI",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f5f4",
+  "theme_color": "#0a7d55",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

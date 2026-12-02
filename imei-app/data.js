@@ -1,0 +1,203 @@
+/* Lớp dữ liệu: Supabase (khi đã điền config.js) hoặc chế độ dùng thử lưu trên trình duyệt */
+(function () {
+  const cfg = window.IMEI_CONFIG || {};
+  const ONLINE = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
+  const TOKEN_KEY = 'imei_token';
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  };
+
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+  const today = () => ymd(new Date());
+
+  /* ---------------- Supabase ---------------- */
+  async function rpc(fn, args) {
+    const url = cfg.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/' + fn;
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { apikey: cfg.supabaseAnonKey, Authorization: 'Bearer ' + cfg.supabaseAnonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args || {}),
+      });
+    } catch (e) { throw new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'); }
+    const text = await res.text();
+    let data = null; try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+    if (!res.ok) {
+      const err = new Error((data && data.message) || 'Lỗi máy chủ (' + res.status + ')');
+      if (data && data.code === '28000') err.auth = true;
+      throw err;
+    }
+    return data;
+  }
+
+  const Online = {
+    login: (u, p) => rpc('app_login', { p_username: u, p_password: p }),
+    me: t => rpc('app_me', { p_token: t }),
+    logout: t => rpc('app_logout', { p_token: t }),
+    changePassword: (t, o, n) => rpc('app_change_password', { p_token: t, p_old: o, p_new: n }),
+    saleTasks: t => rpc('sale_tasks', { p_token: t, p_done_days: 30 }),
+    setDone: (t, ids, done) => rpc('sale_set_done', { p_token: t, p_ids: ids, p_done: done }),
+    adminTasks: (t, f) => rpc('admin_tasks', { p_token: t, p_from: f.from, p_to: f.to, p_sale: f.sale || null }),
+    importRows: (t, rows, pw, batch) => rpc('admin_import', { p_token: t, p_rows: rows, p_default_password: pw || null, p_batch: batch }),
+    deleteTasks: (t, ids) => rpc('admin_delete_tasks', { p_token: t, p_ids: ids }),
+    users: t => rpc('admin_users', { p_token: t }),
+    saveUser: (t, u) => rpc('admin_save_user', { p_token: t, p_username: u.username, p_full_name: u.full_name,
+      p_password: u.password || null, p_role: u.role, p_active: u.active }),
+  };
+
+  /* ---------------- Dùng thử (localStorage) ---------------- */
+  const DB_KEY = 'imei_demo_db_v1';
+  function hash(s) { // băm đơn giản chỉ dùng cho bản dùng thử
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
+  }
+  function seed() {
+    const t = today();
+    const db = { seq: 1, users: [
+      { username: 'admin', full_name: 'Quản lý', role: 'admin', active: true, pw: hash('admin123'), created_at: new Date().toISOString() },
+      { username: 'sale01', full_name: 'Nguyễn Văn An', role: 'sale', active: true, pw: hash('123456'), created_at: new Date().toISOString() },
+      { username: 'sale02', full_name: 'Trần Thị Bình', role: 'sale', active: true, pw: hash('123456'), created_at: new Date().toISOString() },
+    ], sessions: {}, tasks: [] };
+    const shops = { sale01: ['TGDĐ Lạng Sơn', 'Viettel Store Cao Lộc'], sale02: ['FPT Shop Bắc Ninh', 'CellphoneS Từ Sơn'] };
+    const models = ['OPPO Reno12 F', 'OPPO A3', 'OPPO Find X8', 'OPPO A79'];
+    let k = 0;
+    for (const sale of ['sale01', 'sale02']) for (const off of [-2, -1, 0, 1, 2]) for (const shop of shops[sale]) for (let i = 0; i < 3; i++) {
+      k++;
+      const imei = '86' + String(1000000000000 + k * 7919).slice(-13);
+      const done = off < 0 && i > 0;
+      db.tasks.push({ id: db.seq++, imei, sale, date: addDays(t, off), shop, model: models[k % 4], note: '',
+        done, done_at: done ? new Date().toISOString() : null, done_by: done ? sale : null });
+    }
+    return db;
+  }
+  let db = null;
+  function load() {
+    if (db) return db;
+    try { db = JSON.parse(store.get(DB_KEY) || 'null'); } catch (e) { db = null; }
+    if (!db) { db = seed(); save(); }
+    return db;
+  }
+  function save() {
+    try { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+    catch (e) { throw new Error('Bộ nhớ trình duyệt đầy — bản dùng thử chỉ phù hợp dữ liệu nhỏ. Hãy kết nối Supabase.'); }
+  }
+  const delay = v => new Promise(r => setTimeout(() => r(v), 120));
+  function auth(t) {
+    const d = load(), un = d.sessions[t], u = d.users.find(x => x.username === un && x.active);
+    if (!u) { const e = new Error('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại'); e.auth = true; throw e; }
+    return u;
+  }
+  function admin(t) { const u = auth(t); if (u.role !== 'admin') throw new Error('Chỉ quản lý mới có quyền này'); return u; }
+  const pub = u => ({ username: u.username, full_name: u.full_name, role: u.role });
+  const clone = x => JSON.parse(JSON.stringify(x));
+  const sortTasks = a => a.sort((x, y) => (x.date + x.sale + (x.shop || '') + x.imei).localeCompare(y.date + y.sale + (y.shop || '') + y.imei));
+
+  const Local = {
+    async login(u, p) {
+      const d = load(), usr = d.users.find(x => x.username === String(u).trim().toLowerCase() && x.active);
+      if (!usr || usr.pw !== hash(p)) throw new Error('Sai tài khoản hoặc mật khẩu');
+      const t = 'demo_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      d.sessions[t] = usr.username; save();
+      return delay(Object.assign({ token: t }, pub(usr)));
+    },
+    async me(t) { return delay(pub(auth(t))); },
+    async logout(t) { const d = load(); delete d.sessions[t]; save(); },
+    async changePassword(t, o, n) {
+      const u = auth(t);
+      if (u.pw !== hash(o)) throw new Error('Mật khẩu cũ không đúng');
+      if (!n || n.length < 6) throw new Error('Mật khẩu mới tối thiểu 6 ký tự');
+      u.pw = hash(n); save();
+    },
+    async saleTasks(t) {
+      const u = auth(t), lim = addDays(today(), -30);
+      return delay(clone(sortTasks(load().tasks.filter(x => x.sale === u.username && (!x.done || x.date >= lim)))));
+    },
+    async setDone(t, ids, done) {
+      const u = auth(t), set = new Set(ids); let n = 0;
+      for (const x of load().tasks) if (set.has(x.id) && (x.sale === u.username || u.role === 'admin')) {
+        x.done = done; x.done_at = done ? new Date().toISOString() : null; x.done_by = done ? u.username : null; n++;
+      }
+      save(); return delay(n);
+    },
+    async adminTasks(t, f) {
+      admin(t);
+      return delay(clone(sortTasks(load().tasks.filter(x => x.date >= f.from && x.date <= f.to && (!f.sale || x.sale === f.sale)))));
+    },
+    async importRows(t, rows, pw) {
+      admin(t); const d = load(); let users_created = 0, inserted = 0, updated = 0;
+      if (pw) for (const r of rows) {
+        const un = r.sale.toLowerCase();
+        if (!d.users.some(x => x.username === un)) {
+          d.users.push({ username: un, full_name: r.sale_name || un, role: 'sale', active: true, pw: hash(pw), created_at: new Date().toISOString() });
+          users_created++;
+        }
+      }
+      const idx = new Map(d.tasks.map(x => [x.imei + '|' + x.date, x]));
+      for (const r of rows) {
+        const key = r.imei + '|' + r.date, ex = idx.get(key);
+        const v = { sale: r.sale.toLowerCase(), shop: r.shop || null, model: r.model || null, note: r.note || null };
+        if (ex) { Object.assign(ex, v); updated++; }
+        else { const n = Object.assign({ id: d.seq++, imei: r.imei, date: r.date, done: false, done_at: null, done_by: null }, v); d.tasks.push(n); idx.set(key, n); inserted++; }
+      }
+      save(); return delay({ inserted, updated, users_created });
+    },
+    async deleteTasks(t, ids) {
+      admin(t); const d = load(), set = new Set(ids), before = d.tasks.length;
+      d.tasks = d.tasks.filter(x => !set.has(x.id)); save(); return delay(before - d.tasks.length);
+    },
+    async users(t) {
+      admin(t);
+      return delay(load().users.map(u => ({ username: u.username, full_name: u.full_name, role: u.role, active: u.active, created_at: u.created_at }))
+        .sort((a, b) => (a.role + a.username).localeCompare(b.role + b.username)));
+    },
+    async saveUser(t, u) {
+      const me = admin(t), d = load(), un = String(u.username || '').trim().toLowerCase();
+      if (!/^[a-z0-9._-]{2,40}$/.test(un)) throw new Error('Tên đăng nhập chỉ gồm chữ không dấu, số, . _ - (2–40 ký tự)');
+      if (un === me.username && (u.role !== 'admin' || !u.active)) throw new Error('Không thể tự hạ quyền hoặc khoá chính tài khoản đang dùng');
+      if (u.password && u.password.length < 6) throw new Error('Mật khẩu tối thiểu 6 ký tự');
+      const ex = d.users.find(x => x.username === un);
+      if (ex) { Object.assign(ex, { full_name: u.full_name, role: u.role, active: u.active }); if (u.password) ex.pw = hash(u.password); }
+      else {
+        if (!u.password) throw new Error('Cần nhập mật khẩu cho tài khoản mới');
+        d.users.push({ username: un, full_name: u.full_name, role: u.role, active: u.active, pw: hash(u.password), created_at: new Date().toISOString() });
+      }
+      save();
+    },
+    resetDemo() { store.del(DB_KEY); db = null; load(); },
+  };
+
+  const B = ONLINE ? Online : Local;
+  const token = () => store.get(TOKEN_KEY);
+
+  async function call(fn, ...args) {
+    try { return await B[fn](token(), ...args); }
+    catch (e) { if (e.auth) { store.del(TOKEN_KEY); window.dispatchEvent(new Event('imei:logout')); } throw e; }
+  }
+
+  window.Api = {
+    online: ONLINE,
+    today, addDays, ymd,
+    hasToken: () => !!token(),
+    async login(u, p) { const r = await B.login(u, p); store.set(TOKEN_KEY, r.token); return r; },
+    async logout() { const t = token(); store.del(TOKEN_KEY); if (t) try { await B.logout(t); } catch (e) {} },
+    me: () => call('me'),
+    changePassword: (o, n) => call('changePassword', o, n),
+    saleTasks: () => call('saleTasks'),
+    setDone: (ids, done) => call('setDone', ids, done),
+    adminTasks: f => call('adminTasks', f),
+    importRows: (rows, pw, batch) => call('importRows', rows, pw, batch),
+    deleteTasks: ids => call('deleteTasks', ids),
+    users: () => call('users'),
+    saveUser: u => call('saveUser', u),
+    resetDemo: () => Local.resetDemo(),
+  };
+})();

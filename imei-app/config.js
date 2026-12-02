@@ -1,0 +1,8 @@
+// Điền 2 giá trị lấy ở Supabase → Project Settings → API.
+// Để trống = chế độ DÙNG THỬ (dữ liệu chỉ lưu trên trình duyệt đang mở).
+// CHỈ dùng "anon / public key", KHÔNG dùng "service_role key".
+window.IMEI_CONFIG = {
+  supabaseUrl: "",
+  supabaseAnonKey: "",
+  remindEveryMinutes: 120   // nhắc lại sau bao nhiêu phút nếu còn IMEI chưa chấm (khi app đang mở)
+};
