@@ -1,30 +1,33 @@
 -- =====================================================================
---  CÀI ĐẶT ZALO BOT — chạy trong Supabase SQL Editor SAU KHI đã chạy supabase.sql
---  Chạy LẦN LƯỢT từng bước (bôi đen đoạn của bước đó rồi bấm Run)
+--  CÀI ĐẶT ZALO BOT — chạy MỘT LẦN trong Supabase SQL Editor (sau khi đã chạy supabase.sql)
+--  Sửa 2 chỗ viết HOA bên dưới rồi bấm Run.
 -- =====================================================================
 
--- BƯỚC 1: Lưu token của bot (lấy trong Zalo Bot Manager). Thay chữ DÁN_TOKEN_VÀO_ĐÂY.
---         Token được mã hoá trong Supabase Vault. KHÔNG gửi token cho ai khác.
-select vault.create_secret('DÁN_TOKEN_VÀO_ĐÂY', 'zalo_bot_token');
---   (Nếu sau này đổi token:  select vault.update_secret((select id from vault.secrets where name='zalo_bot_token'), 'TOKEN_MỚI');)
+-- 1) Token của bot: Zalo Bot Manager → Thiết lập chung → Bot Token → copy.
+--    Thay chữ DÁN_BOT_TOKEN_VÀO_ĐÂY (giữ nguyên 2 dấu nháy ').
+select vault.create_secret('DÁN_BOT_TOKEN_VÀO_ĐÂY', 'zalo_bot_token');
 
--- BƯỚC 2: Tạo mã bí mật cho webhook (tự sinh, không cần sửa)
-select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'zalo_webhook_secret');
+-- 2) Secret Token: chuỗi bí mật anh tự đặt (8–256 ký tự, không dùng tên/ngày sinh),
+--    PHẢI GIỐNG HỆT ô "Secret Token" trong Zalo Bot Manager → Thiết lập chung.
+select vault.create_secret('DÁN_SECRET_TOKEN_VÀO_ĐÂY', 'zalo_webhook_secret');
 
--- BƯỚC 3: Địa chỉ web để gắn vào tin nhắc (đã điền sẵn)
+-- 3) Địa chỉ web gắn vào tin nhắc (đã điền sẵn)
 insert into public.app_settings(key, value) values ('app_url', 'https://oppobnls.vercel.app/')
 on conflict (key) do update set value = excluded.value;
 
--- BƯỚC 4: (sau khi đã tạo Edge Function zalo-webhook theo HUONG-DAN.md)
---         (đã điền sẵn địa chỉ project cham-imei)
-select public.zalo_set_webhook('https://srqnztfxeaidhjvlnrjh.supabase.co/functions/v1/zalo-webhook');
---   Xem Zalo trả lời gì (đợi vài giây rồi chạy):
-select id, status_code, content from net._http_response order by id desc limit 3;
-
--- BƯỚC 5: Hẹn giờ nhắc 9h00 sáng hằng ngày (giờ Việt Nam = 02:00 giờ UTC)
+-- 4) Hẹn giờ nhắc 9h00 sáng hằng ngày (giờ Việt Nam = 02:00 giờ UTC)
 select cron.schedule('nhac-cham-imei-9h', '0 2 * * *', 'select public.zalo_send_reminders()');
---   Đổi giờ: chạy lại lệnh trên với giờ khác, ví dụ 8h30 sáng = '30 1 * * *'
---   Tắt nhắc: select cron.unschedule('nhac-cham-imei-9h');
 
--- THỬ NGAY (không cần đợi 9h): gửi nhắc cho mọi người đã liên kết
--- select public.zalo_send_reminders();
+-- =====================================================================
+--  SAU KHI CHẠY: vào Zalo Bot Manager → Thiết lập chung, điền
+--    Webhook URL : https://srqnztfxeaidhjvlnrjh.supabase.co/functions/v1/zalo-webhook
+--    Secret Token: giống chuỗi ở mục 2
+--  rồi bấm "Lưu thay đổi".
+-- =====================================================================
+
+-- CÁC LỆNH DÙNG SAU NÀY (bôi đen 1 dòng rồi Run):
+--   Gửi nhắc ngay, không đợi 9h:   select public.zalo_send_reminders();
+--   Xem Zalo trả lời các lần gửi:  select id, status_code, content from net._http_response order by id desc limit 5;
+--   Đổi giờ nhắc (vd 8h30 sáng):    select cron.schedule('nhac-cham-imei-9h', '30 1 * * *', 'select public.zalo_send_reminders()');
+--   Đổi token bot:  select vault.update_secret((select id from vault.secrets where name='zalo_bot_token'), 'TOKEN_MỚI');
+--   Đổi secret:     select vault.update_secret((select id from vault.secrets where name='zalo_webhook_secret'), 'SECRET_MỚI');
