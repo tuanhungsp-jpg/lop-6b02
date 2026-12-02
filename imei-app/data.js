@@ -123,11 +123,13 @@
     },
     async saleTasks(t) {
       const u = auth(t), lim = addDays(today(), -30);
-      return delay(clone(sortTasks(load().tasks.filter(x => x.sale === u.username && (!x.done || x.date >= lim)))));
+      const td = today();
+      return delay(clone(sortTasks(load().tasks.filter(x => x.sale === u.username && (!x.done || x.date >= lim))))
+        .map(x => x.date > td && !x.done ? Object.assign(x, { locked: true, imei: x.imei.slice(0, -5) + '*****' }) : x));
     },
     async setDone(t, ids, done) {
       const u = auth(t), set = new Set(ids); let n = 0;
-      for (const x of load().tasks) if (set.has(x.id) && (x.sale === u.username || u.role === 'admin')) {
+      for (const x of load().tasks) if (set.has(x.id) && (u.role === 'admin' || (x.sale === u.username && (x.date <= today() || !done)))) {
         x.done = done; x.done_at = done ? new Date().toISOString() : null; x.done_by = done ? u.username : null; n++;
       }
       save(); return delay(n);

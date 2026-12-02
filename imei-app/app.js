@@ -92,10 +92,11 @@
     $('#lf').onsubmit = async e => {
       e.preventDefault();
       const b = $('#lb'); b.disabled = true; b.textContent = 'Đang đăng nhập…'; $('#le').textContent = '';
-      try { S.user = await Api.login($('#lu').value, $('#lp').value); enter(); }
+      try { S.user = await Api.login($('#lu').value, $('#lp').value); ls.set('imei_last_user', S.user.username); enter(); }
       catch (err) { $('#le').textContent = err.message; b.disabled = false; b.textContent = 'Đăng nhập'; }
     };
-    $('#lu').focus();
+    const last = ls.get('imei_last_user');
+    if (last) { $('#lu').value = last; $('#lp').focus(); } else $('#lu').focus();
   }
 
   /* ================= KHUNG CHUNG ================= */
@@ -259,10 +260,10 @@
           <button class="btn sm" data-all="${esc(key)}">Chấm cả shop</button></div>`;
         for (const t of items) {
           h += `<label class="item${t.done ? ' is-done' : ''}" data-id="${t.id}">
-            <input type="checkbox" class="chk" data-id="${t.id}" ${t.done ? 'checked' : ''} aria-label="Đánh dấu đã chấm IMEI ${esc(t.imei)}">
+            <input type="checkbox" class="chk" data-id="${t.id}" ${t.done ? 'checked' : ''} ${t.locked ? 'disabled title="Chưa đến ngày chấm"' : ''} aria-label="Đánh dấu đã chấm IMEI ${esc(t.imei)}">
             <div class="info"><div class="mono">${esc(t.imei)}</div>
             <div class="muted small" data-sub>${subLine(t)}</div></div>
-            <button type="button" class="btn sm ghost" data-copy="${esc(t.imei)}" aria-label="Sao chép IMEI">Sao chép</button></label>`;
+            ${t.locked ? '<span class="small muted">Chưa đến ngày</span>' : `<button type="button" class="btn sm ghost" data-copy="${esc(t.imei)}" aria-label="Sao chép IMEI">Sao chép</button>`}</label>`;
         }
         h += '</div>';
       }
@@ -274,7 +275,7 @@
     $$('#list .chk').forEach(c => c.onchange = () => toggle([+c.dataset.id], c.checked));
     $$('#list [data-all]').forEach(b => b.onclick = async () => {
       const [date, shop] = b.dataset.all.split('|');
-      const ids = S.tasks.filter(t => t.date === date && grp(t) === shop && !t.done).map(t => t.id);
+      const ids = S.tasks.filter(t => t.date === date && grp(t) === shop && !t.done && !t.locked).map(t => t.id);
       if (!ids.length) return;
       if (await confirmBox('Chấm cả shop?', `Đánh dấu ${ids.length} IMEI của ${shop} ngày ${fmtDate(date)} là ĐÃ CHẤM.`, 'Đánh dấu')) toggle(ids, true);
     });
@@ -285,7 +286,7 @@
     const [date, shop] = el.dataset.key.split('|');
     const all = S.tasks.filter(t => t.date === date && grp(t) === shop), dn = all.filter(t => t.done).length;
     $('[data-cnt]', el).textContent = `${dn}/${all.length}`;
-    $('[data-all]', el).classList.toggle('hide', dn === all.length);
+    $('[data-all]', el).classList.toggle('hide', dn === all.length || all.every(t => t.done || t.locked));
   }
   async function toggle(ids, done) {
     const set = new Set(ids), prev = [];

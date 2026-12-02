@@ -62,6 +62,9 @@ begin
   if u.id is null then
     raise exception 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại' using errcode = '28000';
   end if;
+  -- Ghi nhớ đăng nhập: còn dùng thì tự gia hạn thêm 1 năm (cập nhật tối đa 1 lần/ngày)
+  update app_sessions set expires_at = now() + interval '365 days'
+   where token = p_token and expires_at < now() + interval '364 days';
   return u;
 end $$;
 
@@ -92,7 +95,7 @@ begin
   end if;
   delete from app_sessions where expires_at < now();
   t := encode(gen_random_bytes(24), 'hex');
-  insert into app_sessions(token, user_id, expires_at) values (t, u.id, now() + interval '30 days');
+  insert into app_sessions(token, user_id, expires_at) values (t, u.id, now() + interval '365 days');
   return jsonb_build_object('token',t,'username',u.username,'full_name',u.full_name,'role',u.role);
 end $$;
 
@@ -127,7 +130,11 @@ declare u public.app_users;
 begin
   u := _auth(p_token);
   return coalesce((
-    select jsonb_agg(_task_json(t) order by t.task_date, t.shop, t.imei)
+    select jsonb_agg(case when t.task_date > _vn_today() and not t.done
+                          then _task_json(t) || jsonb_build_object('locked', true,
+                               'imei', left(t.imei, greatest(length(t.imei) - 5, 0)) || '*****')
+                          else _task_json(t) end
+                     order by t.task_date, t.shop, t.imei)
       from imei_tasks t
      where t.sale_username = u.username
        and (not t.done or t.task_date >= current_date - p_done_days)
@@ -142,7 +149,8 @@ begin
   update imei_tasks set done = p_done,
          done_at = case when p_done then now() end,
          done_by = case when p_done then u.username end
-   where id = any(p_ids) and (sale_username = u.username or u.role = 'admin');
+   where id = any(p_ids)
+     and (u.role = 'admin' or (sale_username = u.username and (task_date <= _vn_today() or not p_done)));
   get diagnostics n = row_count;
   return n;
 end $$;
