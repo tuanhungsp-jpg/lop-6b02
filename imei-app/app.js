@@ -71,7 +71,7 @@
   /* ---------- trạng thái ---------- */
   const S = {
     user: null, tasks: [], view: 'todo', q: '', zalo: null,
-    tab: 'overview', f: { from: Api.addDays(Api.today(), -30), to: monthEnd(), sale: '', st: '', q: '' },
+    tab: 'overview', f: { from: monthStart(), to: monthEnd(), sale: '', st: '', q: '' },
     all: [], users: [], showN: 200, sel: new Set(), imp: null,
   };
 
@@ -364,23 +364,28 @@
     $$('#at .tab').forEach(b => b.onclick = () => { S.tab = b.dataset.t; renderAdmin(); });
     ({ overview: renderOverview, list: renderAList, import: renderImport, users: renderUsers })[S.tab]();
   }
+  /* Chọn theo tháng */
+  const ym = d => d.slice(0, 7);
+  const monthRange = m => { const [y, mo] = m.split('-').map(Number); return { from: `${m}-01`, to: Api.ymd(new Date(y, mo, 0)) }; };
+  const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+  function setMonth(m) { Object.assign(S.f, monthRange(m)); }
   function rangeBar() {
-    return `<div class="card"><div class="row">
-      <div><label class="f">Từ ngày</label><input type="date" id="ff" value="${S.f.from}"></div>
-      <div><label class="f">Đến ngày</label><input type="date" id="ft" value="${S.f.to}"></div>
-      <button class="btn" data-r="today">Hôm nay</button><button class="btn" data-r="week">7 ngày qua</button><button class="btn" data-r="month">Tháng này</button>
+    const cur = ym(S.f.from), now = ym(Api.today());
+    const opts = []; for (let n = -12; n <= 3; n++) opts.push(shiftMonth(now, n));
+    if (!opts.includes(cur)) opts.push(cur);
+    opts.sort().reverse();
+    return `<div class="card"><div class="row" style="align-items:center">
+      <button class="btn" data-mv="-1" aria-label="Tháng trước">‹</button>
+      <div style="flex:0 1 220px"><select id="fm" aria-label="Chọn tháng">${opts.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}${m === now ? ' (tháng này)' : ''}</option>`).join('')}</select></div>
+      <button class="btn" data-mv="1" aria-label="Tháng sau">›</button>
+      ${cur !== now ? '<button class="btn" data-mv="0">Về tháng này</button>' : ''}
     </div></div>`;
   }
   function bindRange() {
-    const go = () => { if (S.f.from > S.f.to) { toast('Ngày bắt đầu phải trước ngày kết thúc', { error: true }); return; } loadAdmin(); };
-    $('#ff').onchange = e => { S.f.from = e.target.value; go(); };
-    $('#ft').onchange = e => { S.f.to = e.target.value; go(); };
-    $$('[data-r]').forEach(b => b.onclick = () => {
-      const t = Api.today();
-      if (b.dataset.r === 'today') { S.f.from = t; S.f.to = t; }
-      if (b.dataset.r === 'week') { S.f.from = Api.addDays(t, -6); S.f.to = t; }
-      if (b.dataset.r === 'month') { S.f.from = monthStart(); S.f.to = monthEnd(); }
-      go();
+    $('#fm').onchange = e => { setMonth(e.target.value); S.f.day = ''; loadAdmin(); };
+    $$('[data-mv]').forEach(b => b.onclick = () => {
+      const n = +b.dataset.mv;
+      setMonth(n === 0 ? ym(Api.today()) : shiftMonth(ym(S.f.from), n)); S.f.day = ''; loadAdmin();
     });
   }
 
@@ -695,8 +700,7 @@
         tot.inserted += r.inserted; tot.updated += r.updated; tot.users_created += r.users_created;
       }
       onDone && onDone();
-      if (dates[0] < S.f.from) S.f.from = dates[0];
-      if (dates[dates.length - 1] > S.f.to) S.f.to = dates[dates.length - 1];
+      if (!dates.some(d => d >= S.f.from && d <= S.f.to)) setMonth(ym(dates[0]));
       await loadAdmin();
       modal(`<h3>Nhập xong</h3><p>Thêm mới <b>${tot.inserted}</b> IMEI, cập nhật <b>${tot.updated}</b> IMEI.${tot.users_created ? `<br>Tạo mới <b>${tot.users_created}</b> tài khoản sale, mật khẩu: <b class="mono">${esc(pw)}</b>` : ''}</p>
         ${tot.users_created ? '<p class="muted small">Gửi tên đăng nhập + mật khẩu cho từng sale (xem tab Tài khoản) và nhắc họ đổi mật khẩu.</p>' : ''}
