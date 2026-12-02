@@ -115,7 +115,8 @@
   function openMenu() {
     if ($('.menu')) { $('.menu').remove(); return; }
     const items = [['refresh', 'Làm mới dữ liệu']];
-    items.push(['zalo', 'Nhận nhắc qua Zalo']);
+    if (S.user.role === 'admin') items.push(['group', 'Nhắc trên nhóm Zalo']);
+    items.push(['zalo', 'Nhận nhắc qua Zalo (riêng)']);
     if (S.user.role === 'sale' && 'Notification' in window) items.push(['notify', 'Bật thông báo trên máy']);
     items.push(['pw', 'Đổi mật khẩu']);
     if (!Api.online && S.user.role === 'admin') items.push(['reset', 'Xoá dữ liệu dùng thử']);
@@ -131,6 +132,7 @@
       if (k === 'refresh') load();
       if (k === 'notify') enableNotify(true);
       if (k === 'zalo') zaloModal();
+      if (k === 'group') groupModal();
       if (k === 'pw') changePw();
       if (k === 'out') { await Api.logout(); S.user = null; renderLogin(); }
       if (k === 'reset' && await confirmBox('Xoá dữ liệu dùng thử?', 'Toàn bộ dữ liệu trên trình duyệt này sẽ về mẫu ban đầu.', 'Xoá', true)) { Api.resetDemo(); await Api.logout(); renderLogin('Đã đặt lại dữ liệu mẫu.'); }
@@ -191,6 +193,49 @@
       }
     });
   }
+  /* ---------- Nhắc trên nhóm Zalo (quản lý) ---------- */
+  function groupModal() {
+    modal('<div id="gb"><div class="boot">Đang tải…</div></div>', (m, close) => {
+      let timer = null;
+      const obs = new MutationObserver(() => { if (!document.body.contains(m)) { clearInterval(timer); obs.disconnect(); } });
+      obs.observe(document.body, { childList: true });
+      const box = $('#gb', m);
+      const show = async () => {
+        clearInterval(timer);
+        let st;
+        try { st = await Api.zaloGroup('status'); }
+        catch (e) { box.innerHTML = `<h3>Nhắc trên nhóm Zalo</h3><p class="err">${esc(e.message)}</p><div class="acts"><button class="btn" data-x>Đóng</button></div>`; $('[data-x]', box).onclick = close; return; }
+        S.group = st;
+        if (st.demo) { box.innerHTML = '<h3>Nhắc trên nhóm Zalo</h3><p class="err">Cần kết nối Supabase (bản dùng thật).</p><div class="acts"><button class="btn" data-x>Đóng</button></div>'; $('[data-x]', box).onclick = close; return; }
+        if (st.set) {
+          box.innerHTML = `<h3>Nhắc trên nhóm Zalo ✅</h3>
+            <p>Bot đang đăng nhắc vào nhóm đã chọn${st.by ? ` <span class="muted small">(đặt bởi ${esc(st.by)})</span>` : ''}.</p>
+            <p class="muted small">Mỗi sáng 9h bot đăng lên nhóm: ai còn bao nhiêu IMEI chưa chấm, quá hạn, sắp hết hạn active, ai đã chấm đủ. Bot không nhắn riêng từng người nữa. Nút 🔔 Nhắc ở Tổng quan cũng đăng lên nhóm.</p>
+            <div class="acts"><button class="btn danger" data-un>Bỏ nhóm</button><button class="btn" data-test>Gửi thử lên nhóm</button><button class="btn primary" data-x>Đóng</button></div>`;
+          $('[data-x]', box).onclick = close;
+          $('[data-test]', box).onclick = async () => { try { await Api.zaloGroup('test'); toast('Đã gửi tin thử lên nhóm'); } catch (e) { fail(e); } };
+          $('[data-un]', box).onclick = async () => {
+            if (!await confirmBox('Bỏ nhóm Zalo?', 'Bot sẽ quay lại nhắn riêng cho từng người đã liên kết Zalo.', 'Bỏ nhóm', true)) return;
+            try { await Api.zaloGroup('unset'); toast('Đã bỏ nhóm'); show(); } catch (e) { fail(e); }
+          };
+          return;
+        }
+        let r;
+        try { r = await Api.zaloCode(); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+        box.innerHTML = `<h3>Nhắc trên nhóm Zalo</h3>
+          <p><b>1.</b> Thêm bot vào nhóm sale: Zalo Bot Manager → <b>Thông tin</b> → <b>Chia sẻ</b> → <b>Link mời vào nhóm</b> → mở link → chọn nhóm (anh cần là trưởng/phó nhóm).</p>
+          <p><b>2.</b> Trong nhóm, gõ <b>@</b> rồi chọn tên bot, sau đó gõ mã và gửi:</p>
+          <div style="display:flex;gap:10px;align-items:center"><b class="mono" style="font-size:32px;letter-spacing:.15em">${esc(r.code)}</b><button class="btn sm" data-cp>Sao chép mã</button></div>
+          <p class="muted small">Ví dụ: “@Bot TRẦN TUẤN HƯNG ${esc(r.code)}”. Mã có hiệu lực 30 phút. Bot trả lời “✅ Đã chọn nhóm này” là xong — màn hình này tự cập nhật.</p>
+          <div class="acts"><button class="btn" data-x>Đóng</button></div>`;
+        $('[data-cp]', box).onclick = () => copy(r.code);
+        $('[data-x]', box).onclick = close;
+        timer = setInterval(async () => { try { const s = await Api.zaloGroup('status'); if (s.set) { toast('Đã chọn nhóm nhắc'); show(); } } catch (e) {} }, 4000);
+      };
+      show();
+    });
+  }
+
   async function refreshZaloHint() {
     try { S.zalo = await Api.zaloStatus(); } catch (e) { S.zalo = null; }
     const el = $('#zhint'); if (!el) return;
@@ -354,7 +399,7 @@
   const userName = un => { const u = S.users.find(x => x.username === un); return u && u.full_name ? u.full_name : un; };
   async function loadAdmin() {
     try {
-      [S.users, S.all] = await Promise.all([Api.users(), Api.adminTasks(S.f)]);
+      [S.users, S.all, S.group] = await Promise.all([Api.users(), Api.adminTasks(S.f), Api.zaloGroup('status').catch(() => null)]);
       S.sel.clear(); renderAdmin();
     } catch (e) { $('#main').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="rt">Thử lại</button></div>`; $('#rt').onclick = loadAdmin; }
   }
@@ -408,6 +453,7 @@
     if (!users.length) return;
     let res;
     try { res = await Api.remind(users); } catch (e) { return fail(e); }
+    if (res.group) { toast(res.sent.length ? `Đã đăng nhắc lên nhóm Zalo (${res.sent.length} sale)` : 'Không có ai cần nhắc'); return; }
     const manual = res.not_linked || [];
     const parts = [];
     if (res.sent.length) parts.push(`✅ Bot đã gửi nhắc cho: <b>${res.sent.map(u => esc(userName(u))).join(', ')}</b>`);
@@ -450,7 +496,7 @@
         ${sales.length ? `<div class="tbl-wrap"><table>
         <thead><tr><th>Sale</th><th></th><th class="num">Tổng</th><th class="num">Đã chấm</th><th class="num">Hôm nay chưa chấm</th><th class="num">Quá hạn</th><th class="num">Sắp tới</th><th class="num">Sắp hết hạn active</th><th>Tiến độ</th></tr></thead>
         <tbody>${sales.map(([un, a]) => `<tr class="click${a.late ? ' bad-row' : ''}" data-sale="${esc(un)}"><td><b>${esc(userName(un))}</b> <span class="muted small">${esc(un)}</span></td>
-          <td>${a.late + a.today ? `<button class="btn sm" data-remind="${esc(un)}" title="${zaloOf(un) ? 'Gửi nhắc qua bot Zalo' : 'Chưa liên kết Zalo — soạn sẵn tin để anh tự gửi'}">🔔 Nhắc${zaloOf(un) ? '' : ' (chưa Zalo)'}</button>` : ''}</td>
+          <td>${a.late + a.today ? `<button class="btn sm" data-remind="${esc(un)}" title="${S.group && S.group.set ? 'Đăng nhắc lên nhóm Zalo' : zaloOf(un) ? 'Gửi nhắc qua bot Zalo' : 'Chưa liên kết Zalo — soạn sẵn tin để anh tự gửi'}">🔔 Nhắc${S.group && S.group.set || zaloOf(un) ? '' : ' (chưa Zalo)'}</button>` : ''}</td>
           <td class="num">${a.total}</td><td class="num">${a.done}</td><td class="num">${a.today}</td><td class="num">${a.late}</td><td class="num">${a.next}</td><td class="num">${a.soon || ''}</td><td>${progHtml(a.done, a.total)}</td></tr>`).join('')}</tbody>
       </table></div><p class="muted small">Bấm vào một Sale để xem chi tiết IMEI.</p>` : '<div class="empty">Chưa có IMEI trong khoảng ngày này. Vào tab “Nhập file” để tải lên.</div>'}</div>
       ${byDate.size ? `<div class="card"><h3>Tiến độ theo ngày</h3><div class="tbl-wrap"><table>

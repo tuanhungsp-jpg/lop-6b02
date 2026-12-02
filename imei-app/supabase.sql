@@ -358,11 +358,73 @@ begin
   return txt;
 end $$;
 
+-- Nhóm Zalo nhận nhắc (null = chưa đặt → nhắn riêng từng người)
+create or replace function public._group_chat() returns text
+language sql stable security definer set search_path = public as $$
+  select value from app_settings where key = 'zalo_group_chat'
+$$;
+
+-- Gửi tin dài: tách thành nhiều tin ≤ 1900 ký tự theo dòng
+create or replace function public._zalo_send_long(p_chat text, p_text text) returns void
+language plpgsql security definer set search_path = public as $$
+declare buf text := ''; line text;
+begin
+  foreach line in array string_to_array(p_text, E'\n') loop
+    if buf <> '' and length(buf) + length(line) + 1 > 1900 then perform _zalo_send(p_chat, buf); buf := ''; end if;
+    buf := case when buf = '' then line else buf || E'\n' || line end;
+  end loop;
+  if buf <> '' then perform _zalo_send(p_chat, buf); end if;
+end $$;
+
+-- Bản tin đăng lên nhóm: ai còn bao nhiêu IMEI chưa chấm (p_only = chỉ những sale này)
+create or replace function public._zalo_group_digest(p_only text[] default null) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  d date := _vn_today(); dl int := coalesce((select value::int from app_settings where key = 'deadline_days'), 6);
+  txt text; r record; ok text; tl int; tt int; url text;
+begin
+  select count(*) filter (where task_date < d), count(*) filter (where task_date = d) into tl, tt
+    from imei_tasks where not done and task_date <= d and (p_only is null or sale_username = any(p_only));
+  if tl + tt = 0 then
+    if p_only is not null or not exists (select 1 from imei_tasks where task_date = d) then return null; end if;
+    return '🎉 ' || to_char(d, 'DD/MM') || ': cả đội đã chấm đủ IMEI. Cảm ơn mọi người!';
+  end if;
+  txt := case when p_only is null then '🔔 NHẮC CHẤM IMEI – ' else '📣 QUẢN LÝ NHẮC CHẤM IMEI – ' end || to_char(d, 'DD/MM/YYYY') || E'\n'
+      || 'Còn ' || (tl + tt) || ' IMEI chưa chấm' || case when tl > 0 then ' (quá hạn ' || tl || ')' else '' end || ':' || E'\n';
+  for r in
+    select coalesce(a.full_name, t.sale_username) nm,
+           count(*) filter (where t.task_date < d) l, count(*) filter (where t.task_date = d) h,
+           count(*) filter (where t.active_date is not null and t.active_date + dl - d <= 2) s
+      from imei_tasks t left join app_users a on a.username = t.sale_username
+     where not t.done and t.task_date <= d and (p_only is null or t.sale_username = any(p_only))
+     group by 1 order by 2 desc, 3 desc, 1
+  loop
+    txt := txt || E'\n• ' || r.nm || ': ' || (r.l + r.h) || ' máy'
+        || case when r.l > 0 then ' (quá hạn ' || r.l || ')' else '' end
+        || case when r.s > 0 then ' ⏰ ' || r.s || ' máy sắp/đã hết hạn active' else '' end;
+  end loop;
+  if p_only is null then
+    select string_agg(distinct coalesce(a.full_name, t.sale_username), ', ') into ok
+      from imei_tasks t left join app_users a on a.username = t.sale_username
+     where t.task_date = d
+       and not exists (select 1 from imei_tasks x where x.sale_username = t.sale_username and not x.done and x.task_date <= d);
+    if ok is not null then txt := txt || E'\n\n✅ Đã chấm đủ: ' || ok; end if;
+  end if;
+  select value into url from app_settings where key = 'app_url';
+  return txt || E'\n\n👉 Vào chấm và tích "đã chấm"' || coalesce(': ' || url, '');
+end $$;
+
 -- Chạy hằng ngày lúc 9h (lịch đặt trong zalo-setup.sql)
 create or replace function public.zalo_send_reminders() returns int
 language plpgsql security definer set search_path = public as $$
-declare u record; msg text; n int := 0;
+declare u record; msg text; n int := 0; g text := _group_chat();
 begin
+  if g is not null then
+    msg := _zalo_group_digest(null);
+    if msg is null then return 0; end if;
+    perform _zalo_send_long(g, msg);
+    return 1;
+  end if;
   for u in select * from app_users where active and zalo_chat_id is not null loop
     msg := case when u.role = 'admin' then _zalo_team_digest() else _zalo_digest(u.username) end;
     if msg is not null then perform _zalo_send(u.zalo_chat_id, msg); n := n + 1; end if;
@@ -406,12 +468,40 @@ declare
   chat text := coalesce(msg->'chat'->>'id', msg->'from'->>'id');
   who text := msg->'from'->>'display_name';
   txt text := lower(trim(coalesce(msg->>'text', '')));
-  u public.app_users; reply text;
+  u public.app_users; reply text; code text;
 begin
   if coalesce(p_secret, '') = '' or p_secret is distinct from _secret('zalo_webhook_secret') then
     raise exception 'Sai mã bí mật webhook' using errcode = '28000';
   end if;
   if chat is null then return 'bỏ qua'; end if;
+
+  -- Tin nhắn trong NHÓM (bot chỉ nhận khi được tag @bot)
+  if upper(coalesce(msg->'chat'->>'chat_type', '')) = 'GROUP' then
+    code := substring(txt from '(\d{6})');
+    if code is not null then
+      select * into u from app_users where zalo_code = code and zalo_code_exp > now() and active and role = 'admin';
+      if u.id is null then
+        reply := '❌ Mã không đúng hoặc đã hết hạn. Quản lý lấy mã mới trên web: menu ☰ → "Nhắc trên nhóm Zalo".';
+      else
+        insert into app_settings(key, value) values ('zalo_group_chat', chat)
+          on conflict (key) do update set value = excluded.value;
+        insert into app_settings(key, value) values ('zalo_group_by',
+          coalesce(u.full_name, u.username) || ' · ' || to_char(now() at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY'))
+          on conflict (key) do update set value = excluded.value;
+        update app_users set zalo_code = null, zalo_code_exp = null where id = u.id;
+        reply := '✅ Đã chọn nhóm này để nhắc chấm IMEI.' || E'
+' || 'Mỗi sáng 9h bot sẽ đăng danh sách ai còn IMEI chưa chấm.'
+              || E'
+' || 'Tag bot kèm chữ "imei" để xem tiến độ bất cứ lúc nào.';
+      end if;
+    elsif txt like '%imei%' and chat = _group_chat() then
+      reply := coalesce(_zalo_group_digest(null), '🎉 Hiện không còn IMEI nào cần chấm.');
+    else
+      return 'bỏ qua';
+    end if;
+    perform _zalo_send_long(chat, reply);
+    return 'ok';
+  end if;
   select * into u from app_users where zalo_chat_id = chat and active;
 
   if txt ~ '^\d{6}$' then
@@ -446,9 +536,17 @@ end $$;
 -- Quản lý bấm "Nhắc" cho 1 hoặc nhiều sale: gửi ngay qua Zalo
 create or replace function public.admin_remind(p_token text, p_usernames text[]) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare u record; msg text; sent text[] := '{}'; not_linked text[] := '{}'; nothing text[] := '{}';
+declare u record; msg text; sent text[] := '{}'; not_linked text[] := '{}'; nothing text[] := '{}'; g text := _group_chat();
 begin
   perform _admin(p_token);
+  if g is not null then
+    select coalesce(array_agg(distinct sale_username), '{}') into sent from imei_tasks
+     where sale_username = any(p_usernames) and not done and task_date <= _vn_today();
+    msg := _zalo_group_digest(sent);
+    if msg is not null then perform _zalo_send_long(g, msg); end if;
+    return jsonb_build_object('group', true, 'sent', to_jsonb(sent), 'not_linked', '[]'::jsonb, 'nothing',
+      to_jsonb(array(select x from unnest(p_usernames) x where x <> all(sent))));
+  end if;
   for u in select * from app_users where username = any(p_usernames) and active loop
     msg := _zalo_digest(u.username);
     if msg is null then nothing := nothing || u.username;
@@ -461,6 +559,24 @@ begin
   return jsonb_build_object('sent', to_jsonb(sent), 'not_linked', to_jsonb(not_linked), 'nothing', to_jsonb(nothing));
 end $$;
 grant execute on function public.admin_remind(text, text[]) to anon;
+
+create or replace function public.admin_zalo_group(p_token text, p_action text default 'status') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare g text; msg text;
+begin
+  perform _admin(p_token);
+  g := _group_chat();
+  if p_action = 'unset' then
+    delete from app_settings where key in ('zalo_group_chat', 'zalo_group_by');
+  elsif p_action = 'test' then
+    if g is null then raise exception 'Chưa chọn nhóm Zalo'; end if;
+    msg := _zalo_group_digest(null);
+    perform _zalo_send_long(g, coalesce(msg, '✅ Bot nhắc chấm IMEI đang hoạt động trong nhóm. Hiện không có IMEI nào cần chấm hôm nay.'));
+  end if;
+  return jsonb_build_object('set', _group_chat() is not null, 'by', (select value from app_settings where key = 'zalo_group_by'));
+end $$;
+grant execute on function public.admin_zalo_group(text, text) to anon;
+revoke execute on function public._group_chat(), public._zalo_send_long(text, text), public._zalo_group_digest(text[]) from public, anon, authenticated;
 
 -- Đăng ký địa chỉ webhook với Zalo (gọi 1 lần trong zalo-setup.sql)
 create or replace function public.zalo_set_webhook(p_url text) returns bigint
