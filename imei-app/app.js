@@ -629,7 +629,7 @@
   }
 
   /* Giao PMH: dán theo cột (STT · Mã PMH · Tên PMH · Sale · Ngày giao) */
-  const GCOLS = [['code', 'Mã PMH (List PMH) *'], ['name', 'Tên PMH'], ['sale', 'Sale'], ['date', 'Ngày giao'], ['shop', 'Shop (trống = sale tự gán)']];
+  const GCOLS = [['code', 'Mã PMH (List PMH) *'], ['name', 'Tên PMH'], ['sale', 'Sale'], ['date', 'Ngày giao (trống = hiện ngay)'], ['shop', 'Shop (trống = sale tự gán)']];
   const GHEAD = ['stt', 'listpmh', 'mapmh', 'pmh', 'code', 'tenpmh', 'ten', 'sale', 'phansale', 'tensale', 'nhanvien', 'ngaygiao', 'ngay', 'date',
     'shop', 'ganshop', 'tenshop', 'tenshopchuan', 'shopsudung'];
   const freshGiao = () => ({ code: '', name: '', sale: '', date: '', shop: '', defSale: '', defDate: Api.today(), createUsers: true, pw: '123456' });
@@ -661,7 +661,8 @@
         if (res.how === 'new') newSales.set(sale, rawSale);
       } else if (defSale) { sale = defSale.username; saleName = userName(sale); }
       if (!sale) { errors.push(`Dòng ${i + 1}: chưa có Sale (PMH ${code})`); continue; }
-      const rawD = String(c.date[i] || '').trim(), date = rawD ? parseDate(rawD) : G.defDate;
+      // Ngày giao trống → ngày mặc định; không có mặc định → hôm nay (hiện đủ mã ngay)
+      const rawD = String(c.date[i] || '').trim(), date = rawD ? parseDate(rawD) : (G.defDate || Api.today());
       if (!date) { errors.push(`Dòng ${i + 1}: ngày giao không đọc được “${rawD}”`); continue; }
       // Shop gán sẵn: khớp mềm với shop của sale; không có thì vẫn gán nhưng cảnh báo
       let shop = cleanName(c.shop[i] || '').replace(/^\d{1,3}\s*[.)\-:]\s*/, '');
@@ -685,7 +686,8 @@
         <textarea id="gc_${k}" data-gcol="${k}" spellcheck="false">${esc(G[k])}</textarea></div>`).join('')}</div></div>
       <div class="card"><h3>2. Mặc định (khi cột Sale / Ngày giao để trống)</h3><div class="row">
         <div><label class="f">Sale mặc định</label><select id="gsale"><option value="">— Không chọn —</option>${sales.map(u => `<option value="${esc(u.username)}" ${G.defSale === u.username ? 'selected' : ''}>${esc(u.full_name || u.username)}</option>`).join('')}</select></div>
-        <div><label class="f">Ngày giao mặc định</label><input type="date" id="gdate" value="${G.defDate}"></div></div></div>
+        <div><label class="f">Ngày giao mặc định</label><input type="date" id="gdate" value="${G.defDate}"></div></div>
+        <p class="muted small" style="margin-bottom:0">Dòng không điền ngày giao sẽ lấy ngày này (mặc định hôm nay) — PMH <b>hiện đủ mã ngay</b> cho sale. Xoá trống ô này cũng tính là hôm nay.</p></div>
       <div class="card" id="gprev"></div>`;
     $$('[data-gcol]').forEach(t => t.oninput = () => { G[t.dataset.gcol] = t.value; giaoPreview(); });
     $('#gsale').onchange = e => { G.defSale = e.target.value; giaoPreview(); };
@@ -703,7 +705,7 @@
       ${mapperHtml(r.map, true)}
       ${nNew ? `<div class="alert mid"><div>Tạo <b>${nNew}</b> tài khoản sale mới, mật khẩu <input type="text" id="gpw" value="${esc(G.pw)}" style="width:120px;min-height:32px"></div></div>` : ''}
       ${r.out.length ? `<div class="tbl-wrap"><table><thead><tr><th>STT</th><th>Mã PMH</th><th>Tên PMH</th><th>Sale</th><th>Ngày giao</th><th>Shop</th></tr></thead><tbody>
-        ${r.out.slice(0, 10).map((x, i) => `<tr><td class="muted">${i + 1}</td><td class="mono">${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(x.sale_name)}</td><td>${fmtDate(x.date)}</td>
+        ${r.out.slice(0, 10).map((x, i) => `<tr><td class="muted">${i + 1}</td><td class="mono">${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(x.sale_name)}</td><td>${fmtDate(x.date)}${dayDiff(x.date) <= 0 ? ' <span class="pill done">Hiện ngay</span>' : ` <span class="pill next">Ẩn mã đến ${fmtDate(x.date).slice(0, 5)}</span>`}</td>
           <td>${x.shop ? esc(x.shop) : '<span class="muted small">Sale tự gán</span>'}</td></tr>`).join('')}</tbody></table></div>
         ${r.out.length > 10 ? `<p class="muted small">… và ${r.out.length - 10} PMH nữa</p>` : ''}` : '<p class="muted">Dán mã PMH vào ô ở bước 1 để xem trước.</p>'}
       <div class="row" style="margin-top:12px"><button class="btn primary" id="ggo" ${r.out.length && !r.unmapped ? '' : 'disabled'}>${r.unmapped ? `Gán tài khoản cho ${r.unmapped} dòng ở trên trước` : `Giao ${r.out.length} PMH cho ${nSale} sale`}</button>
