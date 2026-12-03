@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-03-g';
+  const SCHEMA = '2026-12-03-h';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -638,7 +638,7 @@
           <div><label class="f">Sale</label><select id="pfs"><option value="">Tất cả sale</option>${sales.map(s => `<option value="${esc(s)}" ${S.pf.sale === s ? 'selected' : ''}>${esc(userName(s))}</option>`).join('')}</select></div>
           <div><label class="f">Trạng thái</label><select id="pfst">${[['', 'Tất cả'], ['future', 'Chưa đến ngày giao'], ['noshop', 'Chưa điền shop'], ['nopg', 'Chưa giao PG'], ['pg', 'Đã giao PG'], ['unused', 'Chưa sử dụng'], ['used', 'Đã sử dụng']].map(([v, t]) => `<option value="${v}" ${S.pf.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
           <div><label class="f">Tìm kiếm</label><input type="search" id="pfq" placeholder="Mã PMH, tên, shop" value="${esc(S.pf.q)}"></div></div>
-        <div class="row" style="margin-top:12px"><button class="btn" id="popen">🔓 Mở sớm PMH đã chọn</button><button class="btn" id="preset">↩ Đặt lại chưa dùng (đã chọn)</button><button class="btn danger" id="pdel">Xoá PMH đã chọn</button><button class="btn primary" id="pexp">Xuất Excel</button><span class="muted small" id="pinfo" style="align-self:center"></span></div></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="popen">🔓 Mở sớm PMH đã chọn</button><button class="btn" id="pused">✔ Đánh dấu đã dùng (đã chọn)</button><button class="btn" id="preset">↩ Đặt lại chưa dùng (đã chọn)</button><button class="btn danger" id="pdel">Xoá PMH đã chọn</button><button class="btn primary" id="pexp">Xuất Excel</button><span class="muted small" id="pinfo" style="align-self:center"></span></div></div>
       <div class="card"><div class="tbl-wrap" id="ptbl"></div></div>`;
     $('#pfm').onchange = e => { S.pf.month = e.target.value; pmhListAdmin(); };
     $$('[data-pm]').forEach(b => b.onclick = () => { S.pf.month = shiftMonth(S.pf.month, +b.dataset.pm); pmhListAdmin(); });
@@ -652,6 +652,11 @@
       if (!rows.length) return toast('Không có dữ liệu để xuất', { error: true });
       const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'PMH');
       XLSX.writeFile(wb, `pmh_${chName(S.pmhCh)}_${S.pf.month}.xlsx`);
+    };
+    $('#pused').onclick = () => {
+      const ids = S.pmhAll.filter(p => S.pmhSel.has(p.id) && !p.used && !p.pg_sent).map(p => p.id);
+      if (!ids.length) return toast('Chọn các PMH chưa dùng (ô vuông đầu dòng)', { error: true });
+      pmhUsedIds(ids);
     };
     $('#preset').onclick = () => {
       const ids = S.pmhAll.filter(p => S.pmhSel.has(p.id) && (p.used || p.pg_sent)).map(p => p.id);
@@ -669,6 +674,10 @@
       try { await Api.pmhDelete(ids); toast(`Đã xoá ${ids.length} PMH`); pmhListAdmin(); } catch (e) { fail(e); }
     };
     pmhTableAdmin();
+  }
+  async function pmhUsedIds(ids) {
+    if (!await confirmBox('Đánh dấu đã dùng?', `${ids.length} PMH sẽ được tính là ĐÃ DÙNG (trừ vào hạn mức của sale). Bấm nhầm thì dùng “↩ Đặt lại”.`, 'Đánh dấu đã dùng')) return;
+    try { await Api.pmhUsed(ids); toast(`Đã đánh dấu ${ids.length} PMH đã dùng`); pmhListAdmin(); } catch (e) { fail(e); }
   }
   async function pmhResetIds(ids) {
     if (!await confirmBox('Đặt lại chưa dùng?', `${ids.length} PMH sẽ bỏ trạng thái đã gửi PG / đã dùng. Sale sẽ thấy lại nút Gửi PG (mã ẩn 4 ký tự cuối).`, 'Đặt lại')) return;
@@ -693,12 +702,13 @@
           : ` <span class="pill next">🔒 Ẩn mã</span> <button class="btn sm" data-open="${p.id}" data-v="1">Mở sớm</button>`) : ''}</td>
         <td>${p.shop ? `${p.shop_admin ? '🔒 ' : ''}${esc(p.shop)}${p.shop_admin ? '' : ' <span class="small muted">(sale chọn)</span>'}` : '<span class="pill today">Chưa điền</span>'}</td>
         <td>${p.pg_sent ? `<span class="pill done">📤 ${fmtTime(p.pg_at)}</span>` : '<span class="muted small">—</span>'}</td>
-        <td>${p.used || p.pg_sent ? `<span class="pill done">Đã dùng</span> <span class="small muted">${fmtTime(p.used_at || p.pg_at)}</span> <button class="btn sm ghost" data-reset="${p.id}" title="Đặt lại chưa dùng">↩ Đặt lại</button>` : '<span class="pill next">Chưa dùng</span>'}</td></tr>`).join('')}
+        <td>${p.used || p.pg_sent ? `<span class="pill done">Đã dùng</span> <span class="small muted">${fmtTime(p.used_at || p.pg_at)}</span> <button class="btn sm ghost" data-reset="${p.id}" title="Đặt lại chưa dùng">↩ Đặt lại</button>` : `<span class="pill next">Chưa dùng</span> <button class="btn sm" data-markused="${p.id}" title="Đánh dấu đã dùng">✔ Đã dùng</button>`}</td></tr>`).join('')}
       </tbody></table>${list.length > 500 ? `<p class="muted small">Hiện 500/${list.length} dòng — xuất Excel để xem đủ.</p>` : ''}` : '<div class="empty">Không có PMH phù hợp.</div>';
     $('#pinfo').textContent = `${list.length} PMH · đã chọn ${S.pmhSel.size}`;
     if ($('#psa')) $('#psa').onchange = e => { list.forEach(p => e.target.checked ? S.pmhSel.add(p.id) : S.pmhSel.delete(p.id)); pmhTableAdmin(); };
     $$('#ptbl [data-open]').forEach(b => b.onclick = () => pmhOpenIds([+b.dataset.open], b.dataset.v === '1'));
     $$('#ptbl [data-reset]').forEach(b => b.onclick = () => pmhResetIds([+b.dataset.reset]));
+    $$('#ptbl [data-markused]').forEach(b => b.onclick = () => pmhUsedIds([+b.dataset.markused]));
     $$('#ptbl [data-pid]').forEach(c => c.onchange = () => { c.checked ? S.pmhSel.add(+c.dataset.pid) : S.pmhSel.delete(+c.dataset.pid); $('#pinfo').textContent = `${list.length} PMH · đã chọn ${S.pmhSel.size}`; });
   }
 

@@ -937,6 +937,19 @@ begin
 end $$;
 grant execute on function public.admin_pmh_reset(text, bigint[]) to anon;
 
+-- Quản lý đánh dấu ĐÃ DÙNG cho nhiều phiếu (trừ vào hạn mức của sale)
+create or replace function public.admin_pmh_used(p_token text, p_ids bigint[]) returns int
+language plpgsql security definer set search_path = public as $$
+declare me public.app_users; n int;
+begin
+  me := _admin(p_token);
+  update pmh set used = true, used_at = coalesce(used_at, now()), used_by = coalesce(used_by, me.username)
+   where id = any(p_ids) and not used;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+grant execute on function public.admin_pmh_used(text, bigint[]) to anon;
+
 -- Sale xuất PMH theo hạn mức: chọn kênh + loại PMH + shop → máy chủ lấy 1 mã còn trống,
 -- tính là đã sử dụng (giảm hạn mức) và trả về mã đầy đủ để sao chép
 create or replace function public.pmh_export(p_token text, p_channel text, p_name text, p_shop text) returns jsonb
@@ -996,5 +1009,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-g')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-h')
 on conflict (key) do update set value = excluded.value;
