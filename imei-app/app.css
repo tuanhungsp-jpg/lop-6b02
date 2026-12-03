@@ -139,7 +139,15 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--brand-soft);
 
 /* module nav */
 .mods { border-top: 1px solid var(--line); }
-.mods .wrap { display: flex; gap: 4px; padding-bottom: 0; overflow-x: auto; scrollbar-width: none; }
-.mod { border: 0; background: none; padding: 10px 14px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
-.mod:hover { color: var(--ink); }
-.mod.on { color: var(--brand); border-bottom-color: var(--brand); }
+.top .mods .wrap { display: block; min-height: 0; padding-top: 10px; padding-bottom: 10px; }
+.seg { display: inline-flex; gap: 6px; padding: 5px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.mod { display: inline-flex; align-items: center; gap: 9px; border: 0; background: transparent; color: var(--muted); font-weight: 700; font-size: 15px;
+  padding: 6px 18px 6px 6px; border-radius: 999px; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
+.mod:hover { color: var(--ink); background: var(--card); }
+.mod.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.08); }
+.mod .mi { width: 32px; height: 32px; border-radius: 50%; flex: 0 0 auto; display: grid; place-items: center; filter: grayscale(.85) opacity(.75); transition: filter .15s, transform .15s; }
+.mod .mi svg { width: 32px; height: 32px; display: block; }
+.mod.on .mi, .mod:hover .mi { filter: none; }
+.mod.on .mi { transform: scale(1.05); }
+.mod:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (max-width: 480px) { .seg { display: flex; } .mod { flex: 1; justify-content: center; padding-right: 12px; } }

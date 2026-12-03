@@ -55,6 +55,11 @@
     zaloUnlink: t => rpc('zalo_unlink', { p_token: t }),
     remind: (t, users) => rpc('admin_remind', { p_token: t, p_usernames: users }),
     zaloGroup: (t, action) => rpc('admin_zalo_group', { p_token: t, p_action: action || 'status' }),
+    mwgMy: (t, kind) => rpc('mwg_my', { p_token: t, p_kind: kind }),
+    mwgUpload: (t, kind, name, headers, rows, batchId) => rpc('admin_mwg_upload', { p_token: t, p_kind: kind, p_name: name, p_headers: headers, p_rows: rows, p_batch_id: batchId || null }),
+    mwgBatches: (t, kind) => rpc('admin_mwg_batches', { p_token: t, p_kind: kind }),
+    mwgRows: (t, id) => rpc('admin_mwg_rows', { p_token: t, p_batch_id: id }),
+    mwgDelete: (t, id) => rpc('admin_mwg_delete', { p_token: t, p_batch_id: id }),
   };
 
   /* ---------------- Dùng thử (localStorage) ---------------- */
@@ -185,6 +190,28 @@
     async zaloCode() { throw new Error('Liên kết Zalo cần kết nối Supabase (bản dùng thật).'); },
     async zaloUnlink() {},
     async zaloGroup(t) { admin(t); return { demo: true, set: false }; },
+    async mwgMy(t, kind) {
+      const u = auth(t), d = load(), m = d.mwg || { batches: [], rows: [] };
+      return delay(clone(m.batches.filter(b => b.kind === kind && m.rows.some(r => r.batch_id === b.id && r.sale === u.username))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 12)
+        .map(b => Object.assign({}, b, { rows: m.rows.filter(r => r.batch_id === b.id && r.sale === u.username).map(r => r.data) }))));
+    },
+    async mwgUpload(t, kind, name, headers, rows, batchId) {
+      admin(t); const d = load(); d.mwg = d.mwg || { batches: [], rows: [] };
+      let id = batchId;
+      if (!id) { id = d.seq++; d.mwg.batches.push({ id, kind, name: name || 'Không tên', headers, created_at: new Date().toISOString() }); }
+      for (const r of rows) if (r.sale) d.mwg.rows.push({ batch_id: id, sale: r.sale.toLowerCase(), data: r.data });
+      save(); return delay(id);
+    },
+    async mwgBatches(t, kind) {
+      admin(t); const m = load().mwg || { batches: [], rows: [] };
+      return delay(clone(m.batches.filter(b => b.kind === kind).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(b => {
+        const rs = m.rows.filter(r => r.batch_id === b.id);
+        return Object.assign({}, b, { rows: rs.length, sales: new Set(rs.map(r => r.sale)).size });
+      })));
+    },
+    async mwgRows(t, id) { admin(t); const m = load().mwg || { rows: [] }; return delay(clone(m.rows.filter(r => r.batch_id === id).map(r => ({ sale: r.sale, data: r.data })))); },
+    async mwgDelete(t, id) { admin(t); const d = load(); if (d.mwg) { d.mwg.batches = d.mwg.batches.filter(b => b.id !== id); d.mwg.rows = d.mwg.rows.filter(r => r.batch_id !== id); } save(); },
     async remind(t, users) { admin(t); return delay({ sent: [], not_linked: users, nothing: [] }); },
     resetDemo() { store.del(DB_KEY); db = null; load(); },
   };
@@ -217,6 +244,11 @@
     zaloUnlink: () => call('zaloUnlink'),
     remind: users => call('remind', users),
     zaloGroup: action => call('zaloGroup', action),
+    mwgMy: kind => call('mwgMy', kind),
+    mwgUpload: (kind, name, headers, rows, batchId) => call('mwgUpload', kind, name, headers, rows, batchId),
+    mwgBatches: kind => call('mwgBatches', kind),
+    mwgRows: id => call('mwgRows', id),
+    mwgDelete: id => call('mwgDelete', id),
     resetDemo: () => Local.resetDemo(),
   };
 })();

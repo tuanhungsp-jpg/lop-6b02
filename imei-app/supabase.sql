@@ -592,3 +592,87 @@ revoke execute on function public._secret(text), public._zalo_send(text,text), p
   public._zalo_team_digest(), public.zalo_send_reminders(), public.zalo_set_webhook(text) from public, anon, authenticated;
 grant execute on function public.zalo_link_code(text), public.zalo_status(text), public.zalo_unlink(text),
   public.zalo_handle_update(text, jsonb) to anon;
+
+-- =====================================================================
+--  MWG: SỐ LIỆU & PMH — quản lý tải file, mỗi sale chỉ thấy dòng của mình
+-- =====================================================================
+create table if not exists public.mwg_batches (
+  id         bigint generated always as identity primary key,
+  kind       text not null check (kind in ('solieu', 'pmh')),
+  name       text not null,
+  headers    jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.mwg_rows (
+  id            bigint generated always as identity primary key,
+  batch_id      bigint not null references public.mwg_batches(id) on delete cascade,
+  sale_username text not null,
+  data          jsonb not null
+);
+create index if not exists mwg_rows_batch_idx on public.mwg_rows (batch_id, sale_username);
+create index if not exists mwg_rows_sale_idx on public.mwg_rows (sale_username);
+alter table public.mwg_batches enable row level security;
+alter table public.mwg_rows enable row level security;
+revoke all on public.mwg_batches, public.mwg_rows from anon, authenticated;
+
+-- Sale xem: 12 bộ số liệu gần nhất có dòng của mình (chỉ dòng của mình)
+create or replace function public.mwg_my(p_token text, p_kind text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users;
+begin
+  u := _auth(p_token);
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', b.id, 'name', b.name, 'created_at', b.created_at, 'headers', b.headers,
+             'rows', (select coalesce(jsonb_agg(r.data order by r.id), '[]'::jsonb) from mwg_rows r
+                       where r.batch_id = b.id and r.sale_username = u.username)) order by b.created_at desc)
+      from (select * from mwg_batches b0 where b0.kind = p_kind
+              and exists (select 1 from mwg_rows r where r.batch_id = b0.id and r.sale_username = u.username)
+            order by b0.created_at desc limit 12) b
+  ), '[]'::jsonb);
+end $$;
+
+-- Quản lý tải lên (gửi nhiều lần nếu file lớn: lần sau truyền p_batch_id)
+-- p_rows: [{sale:'sale01', data:[ô1, ô2, ...]}, ...]
+create or replace function public.admin_mwg_upload(p_token text, p_kind text, p_name text, p_headers jsonb,
+  p_rows jsonb, p_batch_id bigint default null) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare bid bigint := p_batch_id;
+begin
+  perform _admin(p_token);
+  if bid is null then
+    insert into mwg_batches(kind, name, headers) values (p_kind, coalesce(nullif(trim(p_name), ''), 'Không tên'), coalesce(p_headers, '[]'::jsonb))
+    returning id into bid;
+  end if;
+  insert into mwg_rows(batch_id, sale_username, data)
+  select bid, lower(trim(r->>'sale')), r->'data' from jsonb_array_elements(p_rows) r
+   where coalesce(trim(r->>'sale'), '') <> '';
+  return bid;
+end $$;
+
+create or replace function public.admin_mwg_batches(p_token text, p_kind text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'name', b.name, 'created_at', b.created_at, 'headers', b.headers,
+           'rows', (select count(*) from mwg_rows r where r.batch_id = b.id),
+           'sales', (select count(distinct sale_username) from mwg_rows r where r.batch_id = b.id)) order by b.created_at desc)
+    from mwg_batches b where b.kind = p_kind), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_mwg_rows(p_token text, p_batch_id bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  return coalesce((select jsonb_agg(jsonb_build_object('sale', sale_username, 'data', data) order by id)
+    from mwg_rows where batch_id = p_batch_id), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_mwg_delete(p_token text, p_batch_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  delete from mwg_batches where id = p_batch_id;
+end $$;
+
+grant execute on function public.mwg_my(text, text), public.admin_mwg_upload(text, text, text, jsonb, jsonb, bigint),
+  public.admin_mwg_batches(text, text), public.admin_mwg_rows(text, bigint), public.admin_mwg_delete(text, bigint) to anon;

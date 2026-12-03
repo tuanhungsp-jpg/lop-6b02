@@ -69,9 +69,11 @@
   }
 
   /* ---------- trạng thái ---------- */
-  const MODS = [['imei', '📱 Chấm IMEI'], ['mwg', '🏬 MWG']];
+  const ICON_MWG = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#FFD400"/><text x="20" y="24.5" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="12.5" fill="#111">MWG</text></svg>';
+  const ICON_IMEI = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#0a7d55"/><rect x="14" y="9" width="12" height="22" rx="2.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M16.6 20.2l2.4 2.4 4.4-4.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const MODS = [['mwg', ICON_MWG, 'MWG'], ['imei', ICON_IMEI, 'Chấm IMEI']];
   const S = {
-    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: ls.get('app_mod') === 'mwg' ? 'mwg' : 'imei', mwgTab: 'so-lieu',
+    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: ls.get('app_mod') === 'imei' ? 'imei' : 'mwg', mwgTab: 'so-lieu',
     tab: 'overview', f: { from: monthStart(), to: monthEnd(), sale: '', st: '', q: '' },
     all: [], users: [], showN: 200, sel: new Set(), imp: null,
   };
@@ -110,13 +112,13 @@
         <div class="who"><b>${esc(S.user.full_name || S.user.username)}</b><span class="muted small">${isAdmin ? 'Quản lý' : 'Sale'} · ${esc(S.user.username)}</span></div>
         <button class="btn ghost" id="mb" aria-label="Menu" aria-haspopup="true">☰</button>
       </div>
-      <nav class="mods"><div class="wrap">${MODS.map(([k, t]) => `<button class="mod${S.mod === k ? ' on' : ''}" data-mod="${k}">${t}</button>`).join('')}</div></nav></header>
+      <nav class="mods"><div class="wrap"><div class="seg" role="tablist">${MODS.map(([k, ic, t]) => `<button class="mod${S.mod === k ? ' on' : ''}" data-mod="${k}" role="tab" aria-selected="${S.mod === k}"><span class="mi">${ic}</span><span>${t}</span></button>`).join('')}</div></div></nav></header>
       <main class="wrap" id="main"><div class="boot">Đang tải…</div></main>`;
     $('#mb').onclick = e => { e.stopPropagation(); openMenu(); };
     $$('.mods [data-mod]').forEach(b => b.onclick = () => {
       if (S.mod === b.dataset.mod) return;
       S.mod = b.dataset.mod; ls.set('app_mod', S.mod);
-      $$('.mods [data-mod]').forEach(x => x.classList.toggle('on', x === b));
+      $$('.mods [data-mod]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
       $('#main').innerHTML = '<div class="boot">Đang tải…</div>'; load();
     });
   }
@@ -259,22 +261,177 @@
   }
 
   /* ================= MWG ================= */
+  const MWG_KINDS = { 'so-lieu': { kind: 'solieu', icon: '📊', title: 'Số liệu' }, pmh: { kind: 'pmh', icon: '🎟️', title: 'PMH' } };
+  const SALE_HEAD = ['sale', 'tensale', 'masale', 'nhanvien', 'tennhanvien', 'nv', 'tennv', 'manv', 'hoten', 'hovaten', 'nvban', 'nhanvienban',
+    'salephutrach', 'phutrach', 'pg', 'tenpg', 'nvbaoso', 'username', 'taikhoan'];
   function renderMWG() {
-    const T = [['so-lieu', '📊 Số liệu'], ['pmh', '🎟️ PMH']];
-    if (!T.some(([k]) => k === S.mwgTab)) S.mwgTab = 'so-lieu';
-    $('#main').innerHTML = `<div class="tabs" id="mt">${T.map(([k, t]) => `<button class="tab${S.mwgTab === k ? ' on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="mb2"></div>`;
+    const T = Object.entries(MWG_KINDS).map(([k, v]) => [k, `${v.icon} ${v.title}`]);
+    if (!MWG_KINDS[S.mwgTab]) S.mwgTab = 'so-lieu';
+    $('#main').innerHTML = `<div class="tabs" id="mt">${T.map(([k, t]) => `<button class="tab${S.mwgTab === k ? ' on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="mb2"><div class="boot">Đang tải…</div></div>`;
     $$('#mt .tab').forEach(b => b.onclick = () => { S.mwgTab = b.dataset.t; renderMWG(); });
-    const box = $('#mb2');
-    if (S.mwgTab === 'so-lieu') box.innerHTML = `<div class="card"><h3>📊 Số liệu MWG</h3>
-      <div class="empty">Chức năng đang được xây dựng.<br><span class="small">Mục này sẽ hiển thị số liệu kinh doanh tại hệ thống MWG (Thế Giới Di Động · Điện Máy Xanh · TopZone).</span></div></div>`;
-    else box.innerHTML = `<div class="card"><h3>🎟️ PMH — Phiếu mua hàng</h3>
-      <div class="empty">Chức năng đang được xây dựng.<br><span class="small">Mục này sẽ quản lý phiếu mua hàng (PMH) tại hệ thống MWG.</span></div></div>`;
+    (S.user.role === 'admin' ? mwgAdmin : mwgSale)(MWG_KINDS[S.mwgTab]);
+  }
+  const mwgLive = K => S.mod === 'mwg' && MWG_KINDS[S.mwgTab] === K && !!$('#mb2');
+  const mwgErr = e => { $('#mb2').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="mre">Thử lại</button></div>`; $('#mre').onclick = renderMWG; };
+
+  /* Bảng dữ liệu chung: headers + rows (mảng ô), có ô tìm kiếm */
+  function mwgTable(el, headers, rows, opt = {}) {
+    let q = '', shown = 300;
+    const draw = () => {
+      const qq = norm(q);
+      const list = qq ? rows.filter(r => norm((opt.pre ? opt.pre(r) : '') + ' ' + (opt.cells(r)).join(' ')).includes(qq)) : rows;
+      $('.mt-body', el).innerHTML = list.length ? `<div class="tbl-wrap"><table><thead><tr>${opt.preHead ? `<th>${esc(opt.preHead)}</th>` : ''}${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
+        ${list.slice(0, shown).map(r => `<tr>${opt.pre ? `<td><b>${esc(opt.pre(r))}</b></td>` : ''}${headers.map((_, i) => `<td>${esc(opt.cells(r)[i] == null ? '' : opt.cells(r)[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        ${list.length > shown ? `<div style="text-align:center;margin-top:10px"><button class="btn mt-more">Hiện thêm (${list.length - shown} dòng)</button></div>` : ''}`
+        : '<div class="empty">Không có dòng phù hợp.</div>';
+      $('.mt-count', el).textContent = `${list.length} dòng`;
+      const more = $('.mt-more', el); if (more) more.onclick = () => { shown += 500; draw(); };
+    };
+    el.innerHTML = `<div class="row" style="align-items:center;margin-bottom:10px"><div><input type="search" class="mt-q" placeholder="Tìm trong bảng…"></div>
+      <span class="muted small mt-count" style="flex:0 0 auto"></span></div><div class="mt-body"></div>`;
+    $('.mt-q', el).oninput = e => { q = e.target.value; shown = 300; draw(); };
+    draw();
+  }
+
+  /* ---- Sale: chỉ thấy dòng của mình ---- */
+  async function mwgSale(K) {
+    let list;
+    try { list = await Api.mwgMy(K.kind); } catch (e) { return mwgLive(K) && mwgErr(e); }
+    if (!mwgLive(K)) return;
+    if (!list.length) { $('#mb2').innerHTML = `<div class="card"><div class="empty">Chưa có ${K.title} nào được phân công cho bạn.</div></div>`; return; }
+    S.mwgSel = S.mwgSel || {};
+    if (!list.some(b => b.id === S.mwgSel[K.kind])) S.mwgSel[K.kind] = list[0].id;
+    const b = list.find(x => x.id === S.mwgSel[K.kind]);
+    $('#mb2').innerHTML = `<div class="card"><div class="row" style="align-items:end">
+        <div><label class="f" for="mbs">${K.icon} ${K.title} của bạn</label><select id="mbs">${list.map(x => `<option value="${x.id}" ${x.id === b.id ? 'selected' : ''}>${esc(x.name)} · ${fmtTime(x.created_at)}</option>`).join('')}</select></div>
+      </div></div><div class="card" id="mtb"></div>`;
+    $('#mbs').onchange = e => { S.mwgSel[K.kind] = +e.target.value; mwgSale(K); };
+    mwgTable($('#mtb'), b.headers, b.rows, { cells: r => r });
+  }
+
+  /* ---- Quản lý: tải file, phân theo sale, xem / xoá ---- */
+  async function mwgAdmin(K) {
+    let batches;
+    try { [batches, S.users] = await Promise.all([Api.mwgBatches(K.kind), Api.users()]); } catch (e) { return mwgLive(K) && mwgErr(e); }
+    if (!mwgLive(K)) return;
+    const up = S.mwgUp && S.mwgUp.kind === K.kind ? S.mwgUp : null;
+    $('#mb2').innerHTML = `<div class="card"><h3>Tải ${K.title} lên</h3>
+        <p class="muted small" style="margin-top:0">File Excel / CSV bất kỳ, có <b>một cột tên sale</b> (mã đăng nhập hoặc họ tên). App tự nhận cột sale và chia dòng — mỗi sale chỉ thấy dòng của mình, giữ nguyên các cột như trong file.</p>
+        <div class="drop" id="mdrop" tabindex="0" role="button"><b>Bấm để chọn file</b> hoặc kéo thả vào đây<br><span class="muted small">.xlsx · .xls · .csv</span></div>
+        <input type="file" id="mfi" accept=".xlsx,.xls,.csv" class="hide"></div>
+      <div id="mup"></div>
+      <div class="card"><h3>Đã tải lên (${batches.length})</h3>${batches.length ? `<div class="tbl-wrap"><table><thead><tr><th>Tên</th><th>Ngày tải</th><th class="num">Số dòng</th><th class="num">Số sale</th><th></th></tr></thead><tbody>
+        ${batches.map(b => `<tr><td><b>${esc(b.name)}</b></td><td>${fmtTime(b.created_at)}</td><td class="num">${b.rows}</td><td class="num">${b.sales}</td>
+          <td><button class="btn sm" data-view="${b.id}">Xem</button> <button class="btn sm danger" data-del="${b.id}">Xoá</button></td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="empty">Chưa có file nào.</div>'}</div>
+      <div id="mview"></div>`;
+    const fi = $('#mfi'), drop = $('#mdrop');
+    drop.onclick = () => fi.click();
+    drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } };
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) mwgPick(K, e.dataTransfer.files[0]); };
+    fi.onchange = () => { if (fi.files[0]) mwgPick(K, fi.files[0]); fi.value = ''; };
+    $$('[data-del]').forEach(x => x.onclick = async () => {
+      const b = batches.find(y => y.id === +x.dataset.del);
+      if (!await confirmBox(`Xoá “${b.name}”?`, `${b.rows} dòng sẽ bị xoá, sale không còn thấy nữa.`, 'Xoá', true)) return;
+      try { await Api.mwgDelete(b.id); toast('Đã xoá'); mwgAdmin(K); } catch (e) { fail(e); }
+    });
+    $$('[data-view]').forEach(x => x.onclick = () => mwgView(K, batches.find(y => y.id === +x.dataset.view)));
+    if (up) mwgPreview(K);
+  }
+  async function mwgPick(K, file) {
+    if (!window.XLSX) { toast('Thư viện Excel chưa tải xong, thử lại sau giây lát', { error: true }); return; }
+    try {
+      const buf = await file.arrayBuffer(), isCsv = /\.(csv|txt)$/i.test(file.name);
+      const wb = isCsv ? XLSX.read(new TextDecoder('utf-8').decode(buf), { type: 'string', raw: true }) : XLSX.read(buf, { type: 'array' });
+      // raw:false → lấy đúng chữ/số như hiển thị trong Excel (ngày, tiền đã định dạng)
+      const sheets = wb.SheetNames.map(n => ({ name: n, aoa: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: false, blankrows: false }) })).filter(s => s.aoa.length);
+      if (!sheets.length) throw new Error('File không có dữ liệu');
+      S.mwgUp = { kind: K.kind, file: file.name, name: file.name.replace(/\.[^.]+$/, ''), sheets, sheet: 0 };
+      mwgSetSheet(0); mwgPreview(K);
+    } catch (e) { fail(new Error('Không đọc được file: ' + e.message)); }
+  }
+  function mwgSetSheet(i) {
+    const U = S.mwgUp, aoa = U.sheets[i].aoa; U.sheet = i;
+    const filled = r => r.filter(c => String(c).trim() !== '').length;
+    let hi = 0, best = 0; aoa.slice(0, 15).forEach((r, j) => { const f = filled(r); if (f > best) { best = f; hi = j; } });
+    U.hi = hi; U.headers = aoa[hi].map((h, j) => String(h).trim() || `Cột ${j + 1}`);
+    U.rows = aoa.slice(hi + 1).filter(r => filled(r));
+    // Cột sale: ưu tiên cột có nhiều giá trị khớp tài khoản sale nhất, sau đó theo tên cột
+    const score = U.headers.map((_, j) => U.rows.reduce((n, r) => n + (matchSale(r[j]) ? 1 : 0), 0));
+    let sc = score.indexOf(Math.max(...score));
+    if (!score[sc]) sc = U.headers.findIndex(h => SALE_HEAD.includes(norm(h)));
+    U.saleCol = sc;
+  }
+  function mwgPreview(K) {
+    const U = S.mwgUp, box = $('#mup'); if (!box) return;
+    const matched = new Map(), unmatched = new Map();
+    for (const r of U.rows) {
+      const raw = U.saleCol >= 0 ? String(r[U.saleCol]).trim() : '', un = matchSale(raw);
+      if (un) matched.set(un, (matched.get(un) || 0) + 1); else unmatched.set(raw || '(trống)', (unmatched.get(raw || '(trống)') || 0) + 1);
+    }
+    const nOk = [...matched.values()].reduce((a, b) => a + b, 0), nBad = U.rows.length - nOk;
+    box.innerHTML = `<div class="card"><h3>Kiểm tra — <span class="muted">${esc(U.file)}</span></h3>
+      <div class="row">
+        ${U.sheets.length > 1 ? `<div><label class="f">Trang tính</label><select id="msh">${U.sheets.map((s, i) => `<option value="${i}" ${i === U.sheet ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>` : ''}
+        <div><label class="f">Cột tên sale</label><select id="msc"><option value="-1">— Chọn cột —</option>${U.headers.map((h, i) => `<option value="${i}" ${i === U.saleCol ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></div>
+        <div><label class="f">Đặt tên (sale sẽ thấy)</label><input type="text" id="mname" value="${esc(U.name)}"></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>${U.rows.length}</b><span>Dòng dữ liệu</span></div>
+        <div class="stat done"><b>${nOk}</b><span>Dòng chia được cho ${matched.size} sale</span></div>
+        <div class="stat late"><b>${nBad}</b><span>Dòng không khớp sale (bỏ qua)</span></div>
+        <div class="stat next"><b>${U.headers.length}</b><span>Cột</span></div>
+      </div>
+      ${matched.size ? `<p class="small" style="margin-bottom:4px">Chia cho:</p><div class="chips">${[...matched].map(([u, n]) => `<span class="chip">${esc(userName(u))} · ${n}</span>`).join('')}</div>` : ''}
+      ${unmatched.size ? `<div class="alert mid"><div><b>Không khớp tài khoản sale:</b> ${[...unmatched].slice(0, 12).map(([v, n]) => `${esc(v)} (${n})`).join(', ')}${unmatched.size > 12 ? '…' : ''}
+        <br><span class="small">Kiểm tra lại cột sale, hoặc tạo tài khoản / sửa họ tên sale ở Chấm IMEI → Tài khoản cho khớp với file.</span></div></div>` : ''}
+      <div class="tbl-wrap" style="margin-top:10px"><table><thead><tr>${U.headers.map((h, i) => `<th${i === U.saleCol ? ' style="color:var(--brand)"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>
+        ${U.rows.slice(0, 8).map(r => `<tr>${U.headers.map((_, i) => `<td>${esc(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      ${U.rows.length > 8 ? `<p class="muted small">… và ${U.rows.length - 8} dòng nữa</p>` : ''}
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="mgo" ${nOk ? '' : 'disabled'}>Tải lên ${nOk} dòng cho ${matched.size} sale</button><button class="btn" id="mcancel">Huỷ</button><span class="muted small" id="mprog" style="align-self:center"></span></div></div>`;
+    if ($('#msh')) $('#msh').onchange = e => { mwgSetSheet(+e.target.value); mwgPreview(K); };
+    $('#msc').onchange = e => { U.saleCol = +e.target.value; mwgPreview(K); };
+    $('#mname').oninput = e => { U.name = e.target.value; };
+    $('#mcancel').onclick = () => { S.mwgUp = null; box.innerHTML = ''; };
+    $('#mgo').onclick = async () => {
+      const btn = $('#mgo'); btn.disabled = true;
+      const rows = U.rows.map(r => ({ sale: matchSale(String(r[U.saleCol]).trim()), data: U.headers.map((_, i) => r[i] == null ? '' : String(r[i])) })).filter(r => r.sale);
+      let id = null;
+      try {
+        for (let i = 0; i < rows.length; i += 500) {
+          $('#mprog').textContent = `Đang tải ${Math.min(i + 500, rows.length)}/${rows.length}…`;
+          id = await Api.mwgUpload(K.kind, U.name, U.headers, rows.slice(i, i + 500), id);
+        }
+        S.mwgUp = null; toast(`Đã tải ${rows.length} dòng`); mwgAdmin(K);
+      } catch (e) { fail(e); btn.disabled = false; $('#mprog').textContent = ''; }
+    };
+  }
+  async function mwgView(K, b) {
+    const box = $('#mview'); box.innerHTML = '<div class="card"><div class="boot">Đang tải…</div></div>';
+    let rows; try { rows = await Api.mwgRows(b.id); } catch (e) { box.innerHTML = ''; return fail(e); }
+    if (!document.body.contains(box)) return;
+    const sales = [...new Set(rows.map(r => r.sale))].sort();
+    let sel = '';
+    box.innerHTML = `<div class="card"><div class="row" style="align-items:end"><h3 style="margin:0">${K.icon} ${esc(b.name)}</h3>
+        <div><label class="f">Sale</label><select id="mvs"><option value="">Tất cả sale</option>${sales.map(s => `<option value="${esc(s)}">${esc(userName(s))}</option>`).join('')}</select></div>
+        <button class="btn primary" id="mvx">Xuất Excel</button></div><div id="mvt" style="margin-top:10px"></div></div>`;
+    const draw = () => mwgTable($('#mvt'), b.headers, sel ? rows.filter(r => r.sale === sel) : rows, { cells: r => r.data, pre: r => userName(r.sale), preHead: 'Sale (app)' });
+    $('#mvs').onchange = e => { sel = e.target.value; draw(); };
+    $('#mvx').onclick = () => {
+      const list = sel ? rows.filter(r => r.sale === sel) : rows;
+      const ws = XLSX.utils.aoa_to_sheet([['Sale (app)', ...b.headers], ...list.map(r => [userName(r.sale), ...r.data])]);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, K.title);
+      XLSX.writeFile(wb, `${b.name.replace(/[\\/:*?"<>|]/g, '_')}.xlsx`);
+    };
+    draw(); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /* ================= SALE ================= */
   async function loadSale() {
-    try { S.tasks = await Api.saleTasks(); renderSale(); remind(); }
-    catch (e) { $('#main').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="rt">Thử lại</button></div>`; $('#rt').onclick = loadSale; }
+    try { S.tasks = await Api.saleTasks(); if (S.mod === 'imei') renderSale(); remind(); }
+    catch (e) { if (S.mod !== 'imei') return; $('#main').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="rt">Thử lại</button></div>`; $('#rt').onclick = loadSale; }
   }
   function renderSale() {
     $('#main').innerHTML = `<div id="sum"></div><div id="zhint"></div>
@@ -424,8 +581,9 @@
   async function loadAdmin() {
     try {
       [S.users, S.all, S.group] = await Promise.all([Api.users(), Api.adminTasks(S.f), Api.zaloGroup('status').catch(() => null)]);
+      if (S.mod !== 'imei') return;
       S.sel.clear(); renderAdmin();
-    } catch (e) { $('#main').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="rt">Thử lại</button></div>`; $('#rt').onclick = loadAdmin; }
+    } catch (e) { if (S.mod !== 'imei') return; $('#main').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="rt">Thử lại</button></div>`; $('#rt').onclick = loadAdmin; }
   }
   function renderAdmin() {
     const T = [['overview', 'Tổng quan'], ['list', 'Danh sách IMEI'], ['import', 'Nhập file'], ['recon', 'Đối chiếu báo cáo'], ['users', 'Tài khoản']];
