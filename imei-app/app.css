@@ -184,3 +184,18 @@ table.tp tr.tp-kv td.tp-n { background: #e8f4ee; color: #111; }
 table.tp tr.tp-team td.tp-n { background: #ebf1f8; color: #111; }
 table.tp tr.tp-sub td.tp-n { padding-left: 18px; }
 table.tp tr.tp-warn td.tp-n { background: #fdecea; color: #111; }
+
+/* Kênh PMH */
+.chseg { margin-bottom: 12px; }
+.chseg .mod { padding: 6px 16px 6px 6px; }
+.chb { display: inline-grid; place-items: center; min-width: 58px; height: 30px; padding: 0 10px; border-radius: 999px; font-weight: 800; font-size: 13px; letter-spacing: .02em; }
+.chb.mwg { background: #FFD400; color: #111; }
+.chb.other { background: #4f46e5; color: #fff; }
+h3 .chb { height: 24px; min-width: 0; font-size: 12px; vertical-align: 2px; }
+.mod:not(.on) .chb { filter: grayscale(.7) opacity(.7); }
+@media (max-width: 520px) {
+  .chseg { display: flex; }
+  .chseg .mod { flex: 1; justify-content: center; padding-right: 10px; gap: 6px; }
+  .chseg .chsub { display: none; }
+  .chseg .chcnt { white-space: nowrap; }
+}

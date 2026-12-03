@@ -706,10 +706,13 @@ create index if not exists pmh_date_idx on public.pmh (assign_date);
 alter table public.mwg_shops enable row level security;
 alter table public.pmh enable row level security;
 revoke all on public.mwg_shops, public.pmh from anon, authenticated;
+-- Kênh: 'mwg' (TGD · ĐMX) hoặc 'other' (shop ngoài MWG)
+alter table public.mwg_shops add column if not exists channel text not null default 'mwg';
+alter table public.pmh       add column if not exists channel text not null default 'mwg';
 
 create or replace function public._pmh_json(p public.pmh) returns jsonb language sql immutable as $$
   select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'sale', p.sale_username, 'date', p.assign_date,
-    'shop', p.shop, 'shop_at', p.shop_at, 'used', p.used, 'used_at', p.used_at, 'used_by', p.used_by)
+    'shop', p.shop, 'shop_at', p.shop_at, 'used', p.used, 'used_at', p.used_at, 'used_by', p.used_by, 'channel', p.channel)
 $$;
 
 -- Danh sách shop: quản lý xem tất cả
@@ -717,19 +720,21 @@ create or replace function public.admin_shops(p_token text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 begin
   perform _admin(p_token);
-  return coalesce((select jsonb_agg(jsonb_build_object('sale', sale_username, 'name', name, 'qty', qty) order by sale_username, ord, id)
+  return coalesce((select jsonb_agg(jsonb_build_object('sale', sale_username, 'name', name, 'qty', qty, 'channel', channel) order by sale_username, ord, id)
     from mwg_shops), '[]'::jsonb);
 end $$;
 
--- Thay toàn bộ danh sách shop của 1 sale. p_shops: [{name, qty}]
-create or replace function public.admin_shops_set(p_token text, p_sale text, p_shops jsonb) returns int
+-- Thay danh sách shop của 1 sale trong 1 kênh (mwg / other). p_shops: [{name, qty}]
+drop function if exists public.admin_shops_set(text, text, jsonb);
+create or replace function public.admin_shops_set(p_token text, p_sale text, p_shops jsonb, p_channel text default 'mwg') returns int
 language plpgsql security definer set search_path = public as $$
-declare n int;
+declare n int; ch text := case when p_channel = 'other' then 'other' else 'mwg' end;
 begin
   perform _admin(p_token);
-  delete from mwg_shops where sale_username = lower(trim(p_sale));
-  insert into mwg_shops(sale_username, name, qty, ord)
-  select distinct on (trim(s->>'name')) lower(trim(p_sale)), trim(s->>'name'), nullif(s->>'qty', '')::int, (o)::int
+  delete from mwg_shops where sale_username = lower(trim(p_sale)) and (channel = ch
+    or name in (select trim(s->>'name') from jsonb_array_elements(p_shops) s));
+  insert into mwg_shops(sale_username, name, qty, ord, channel)
+  select distinct on (trim(s->>'name')) lower(trim(p_sale)), trim(s->>'name'), nullif(s->>'qty', '')::int, (o)::int, ch
     from jsonb_array_elements(p_shops) with ordinality as e(s, o)
    where coalesce(trim(s->>'name'), '') <> '';
   get diagnostics n = row_count;
@@ -752,14 +757,16 @@ begin
   end if;
   with src as (
     select distinct on (trim(r->>'code')) trim(r->>'code') code, nullif(trim(r->>'name'), '') nm,
-           lower(trim(r->>'sale')) sale, (r->>'date')::date d, nullif(trim(r->>'shop'), '') shop
+           lower(trim(r->>'sale')) sale, (r->>'date')::date d, nullif(trim(r->>'shop'), '') shop,
+           case when r->>'channel' = 'other' then 'other' else 'mwg' end ch
       from jsonb_array_elements(p_rows) r
      where coalesce(trim(r->>'code'), '') <> '' and coalesce(trim(r->>'sale'), '') <> ''
   ), up as (
     -- Shop: có điền thì gán sẵn; để trống thì giữ shop sale đã chọn (nếu có)
-    insert into pmh(code, name, sale_username, assign_date, shop, shop_at)
-    select code, nm, sale, d, shop, case when shop is not null then now() end from src
+    insert into pmh(code, name, sale_username, assign_date, shop, shop_at, channel)
+    select code, nm, sale, d, shop, case when shop is not null then now() end, ch from src
     on conflict (code) do update set name = excluded.name, sale_username = excluded.sale_username, assign_date = excluded.assign_date,
+      channel = excluded.channel,
       shop = coalesce(excluded.shop, pmh.shop),
       shop_at = case when excluded.shop is not null and excluded.shop is distinct from pmh.shop then now() else pmh.shop_at end
     returning (xmax = 0) as inserted
@@ -822,8 +829,8 @@ begin
                     then _pmh_json(p) || jsonb_build_object('locked', true, 'code', left(p.code, greatest(length(p.code) - 4, 0)) || '****')
                     else _pmh_json(p) end order by p.assign_date desc, p.id) from pmh p
              where p.sale_username = u.username and (not p.used or p.used_at > now() - interval '60 days')), '[]'::jsonb),
-    'shops', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'qty', qty) order by ord, id) from mwg_shops
-             where sale_username = u.username and _pmh_shop_ok(name)), '[]'::jsonb));
+    'shops', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'qty', qty, 'channel', channel) order by ord, id) from mwg_shops
+             where sale_username = u.username and (channel = 'other' or _pmh_shop_ok(name))), '[]'::jsonb));
 end $$;
 
 -- Sale điền shop / tích đã dùng (quản lý sửa được mọi phiếu)
@@ -836,7 +843,8 @@ begin
   if p.id is null then raise exception 'Không tìm thấy PMH'; end if;
   if nullif(trim(p_shop), '') is not null then
     -- lấy đúng tên shop đã phân (so sánh mềm)
-    select name into canon from mwg_shops where sale_username = p.sale_username and _shop_key(name) = _shop_key(p_shop) and _pmh_shop_ok(name) limit 1;
+    select name into canon from mwg_shops where sale_username = p.sale_username and _shop_key(name) = _shop_key(p_shop)
+       and channel = p.channel and (p.channel = 'other' or _pmh_shop_ok(name)) limit 1;
     if canon is null and u.role <> 'admin' then
       raise exception 'Shop không nằm trong danh sách shop PMH được phân công cho bạn';
     end if;
@@ -860,6 +868,6 @@ begin
 end $$;
 
 revoke execute on function public._pmh_json(public.pmh) from public, anon, authenticated;
-grant execute on function public.admin_shops(text), public.admin_shops_set(text, text, jsonb), public.admin_pmh_import(text, jsonb, text),
+grant execute on function public.admin_shops(text), public.admin_shops_set(text, text, jsonb, text), public.admin_pmh_import(text, jsonb, text),
   public.admin_pmh_list(text, date, date), public.admin_pmh_delete(text, bigint[]), public.pmh_my(text),
   public.pmh_update(text, bigint, text, boolean) to anon;
