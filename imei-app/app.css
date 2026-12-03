@@ -136,3 +136,10 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--brand-soft);
   font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; overflow: auto; color: var(--ink); }
 .pgrid textarea:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
 @media (max-width: 760px) { .pgrid { grid-template-columns: 1fr 1fr; } .pgrid textarea { height: 160px; } }
+
+/* module nav */
+.mods { border-top: 1px solid var(--line); }
+.mods .wrap { display: flex; gap: 4px; padding-bottom: 0; overflow-x: auto; scrollbar-width: none; }
+.mod { border: 0; background: none; padding: 10px 14px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+.mod:hover { color: var(--ink); }
+.mod.on { color: var(--brand); border-bottom-color: var(--brand); }

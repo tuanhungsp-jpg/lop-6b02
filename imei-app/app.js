@@ -69,8 +69,9 @@
   }
 
   /* ---------- trạng thái ---------- */
+  const MODS = [['imei', '📱 Chấm IMEI'], ['mwg', '🏬 MWG']];
   const S = {
-    user: null, tasks: [], view: 'todo', q: '', zalo: null,
+    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: ls.get('app_mod') === 'mwg' ? 'mwg' : 'imei', mwgTab: 'so-lieu',
     tab: 'overview', f: { from: monthStart(), to: monthEnd(), sale: '', st: '', q: '' },
     all: [], users: [], showN: 200, sel: new Set(), imp: null,
   };
@@ -80,8 +81,8 @@
     app.innerHTML = `
       ${Api.online ? '' : '<div class="demo-bar">Chế độ DÙNG THỬ — thử với <b>admin / admin123</b> hoặc <b>sale01 / 123456</b></div>'}
       <div class="login"><div class="card">
-        <div class="logo" style="margin-bottom:14px"><i>IM</i><span>Chấm IMEI</span></div>
-        <h1>Đăng nhập</h1><p class="muted small" style="margin-top:0">Theo dõi và nhắc chấm IMEI theo ngày được phân công</p>
+        <div class="logo" style="margin-bottom:14px"><i>BL</i><span>OPPO BN-LS</span></div>
+        <h1>Đăng nhập</h1><p class="muted small" style="margin-top:0">Chấm IMEI · Số liệu & PMH MWG</p>
         <form id="lf" autocomplete="on">
           <label class="f" for="lu">Tài khoản</label><input type="text" id="lu" autocomplete="username" autocapitalize="none" required>
           <label class="f" for="lp">Mật khẩu</label><input type="password" id="lp" autocomplete="current-password" required>
@@ -105,12 +106,19 @@
     app.innerHTML = `
       ${Api.online ? '' : '<div class="demo-bar">Chế độ DÙNG THỬ — dữ liệu chỉ lưu trên trình duyệt này. Điền config.js để dùng thật.</div>'}
       <header class="top"><div class="wrap">
-        <div class="logo"><i>IM</i><span>Chấm IMEI</span></div>
+        <div class="logo"><i>BL</i><span>OPPO BN-LS</span></div>
         <div class="who"><b>${esc(S.user.full_name || S.user.username)}</b><span class="muted small">${isAdmin ? 'Quản lý' : 'Sale'} · ${esc(S.user.username)}</span></div>
         <button class="btn ghost" id="mb" aria-label="Menu" aria-haspopup="true">☰</button>
-      </div></header>
+      </div>
+      <nav class="mods"><div class="wrap">${MODS.map(([k, t]) => `<button class="mod${S.mod === k ? ' on' : ''}" data-mod="${k}">${t}</button>`).join('')}</div></nav></header>
       <main class="wrap" id="main"><div class="boot">Đang tải…</div></main>`;
     $('#mb').onclick = e => { e.stopPropagation(); openMenu(); };
+    $$('.mods [data-mod]').forEach(b => b.onclick = () => {
+      if (S.mod === b.dataset.mod) return;
+      S.mod = b.dataset.mod; ls.set('app_mod', S.mod);
+      $$('.mods [data-mod]').forEach(x => x.classList.toggle('on', x === b));
+      $('#main').innerHTML = '<div class="boot">Đang tải…</div>'; load();
+    });
   }
   function openMenu() {
     if ($('.menu')) { $('.menu').remove(); return; }
@@ -245,7 +253,23 @@
   }
 
   function enter() { shell(); load(); }
-  function load() { return S.user.role === 'admin' ? loadAdmin() : loadSale(); }
+  function load() {
+    if (S.mod === 'mwg') return renderMWG();
+    return S.user.role === 'admin' ? loadAdmin() : loadSale();
+  }
+
+  /* ================= MWG ================= */
+  function renderMWG() {
+    const T = [['so-lieu', '📊 Số liệu'], ['pmh', '🎟️ PMH']];
+    if (!T.some(([k]) => k === S.mwgTab)) S.mwgTab = 'so-lieu';
+    $('#main').innerHTML = `<div class="tabs" id="mt">${T.map(([k, t]) => `<button class="tab${S.mwgTab === k ? ' on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="mb2"></div>`;
+    $$('#mt .tab').forEach(b => b.onclick = () => { S.mwgTab = b.dataset.t; renderMWG(); });
+    const box = $('#mb2');
+    if (S.mwgTab === 'so-lieu') box.innerHTML = `<div class="card"><h3>📊 Số liệu MWG</h3>
+      <div class="empty">Chức năng đang được xây dựng.<br><span class="small">Mục này sẽ hiển thị số liệu kinh doanh tại hệ thống MWG (Thế Giới Di Động · Điện Máy Xanh · TopZone).</span></div></div>`;
+    else box.innerHTML = `<div class="card"><h3>🎟️ PMH — Phiếu mua hàng</h3>
+      <div class="empty">Chức năng đang được xây dựng.<br><span class="small">Mục này sẽ quản lý phiếu mua hàng (PMH) tại hệ thống MWG.</span></div></div>`;
+  }
 
   /* ================= SALE ================= */
   async function loadSale() {
@@ -359,7 +383,7 @@
   /* ---------- nhắc chấm ---------- */
   function pendingCount() { const c = counts(S.tasks); return c.late + c.today; }
   function updateBadge(n) {
-    document.title = n ? `(${n}) Chấm IMEI` : 'Chấm IMEI';
+    document.title = n ? `(${n}) OPPO BN-LS` : 'OPPO BN-LS';
     if ('setAppBadge' in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   }
   function remindTitle() { updateBadge(pendingCount()); }
