@@ -571,9 +571,12 @@
   /* Sao chép mã → hỏi đã gửi cho PG chưa */
   async function pmhCopy(id) {
     const p = S.pmhMine.pmh.find(x => x.id === id); if (!p) return;
-    await copy(p.code);
+    // Sao chép đủ: mã PMH + tên PMH + shop (để dán gửi PG qua Zalo)
+    const text = [p.code, p.name, p.shop ? `Shop: ${p.shop}` : ''].filter(Boolean).join('\n');
+    await copy(text);
     if (p.pg_sent) return;
-    modal(`<h3>Đã gửi mã cho PG?</h3><p>Mã <b class="mono">${esc(p.code)}</b> đã được sao chép.</p>
+    modal(`<h3>Đã gửi mã cho PG?</h3><p>Đã sao chép:</p><pre class="copied">${esc(text)}</pre>
+      ${p.shop ? '' : '<p class="small" style="color:var(--warn)">⚠️ Phiếu chưa chọn shop — nội dung chưa có tên shop.</p>'}
       <p class="muted small">Bấm <b>Đã gửi PG</b> để ghi chú phiếu này đã giao cho PG. Chưa gửi thì bấm <b>Bỏ qua</b>.</p>
       <div class="acts"><button class="btn" data-x>Bỏ qua</button><button class="btn primary" data-ok>📤 Đã gửi PG</button></div>`, (m, close) => {
       m.querySelector('[data-x]').onclick = close;
