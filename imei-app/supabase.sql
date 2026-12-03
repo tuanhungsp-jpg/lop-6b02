@@ -752,12 +752,16 @@ begin
   end if;
   with src as (
     select distinct on (trim(r->>'code')) trim(r->>'code') code, nullif(trim(r->>'name'), '') nm,
-           lower(trim(r->>'sale')) sale, (r->>'date')::date d
+           lower(trim(r->>'sale')) sale, (r->>'date')::date d, nullif(trim(r->>'shop'), '') shop
       from jsonb_array_elements(p_rows) r
      where coalesce(trim(r->>'code'), '') <> '' and coalesce(trim(r->>'sale'), '') <> ''
   ), up as (
-    insert into pmh(code, name, sale_username, assign_date) select code, nm, sale, d from src
-    on conflict (code) do update set name = excluded.name, sale_username = excluded.sale_username, assign_date = excluded.assign_date
+    -- Shop: có điền thì gán sẵn; để trống thì giữ shop sale đã chọn (nếu có)
+    insert into pmh(code, name, sale_username, assign_date, shop, shop_at)
+    select code, nm, sale, d, shop, case when shop is not null then now() end from src
+    on conflict (code) do update set name = excluded.name, sale_username = excluded.sale_username, assign_date = excluded.assign_date,
+      shop = coalesce(excluded.shop, pmh.shop),
+      shop_at = case when excluded.shop is not null and excluded.shop is distinct from pmh.shop then now() else pmh.shop_at end
     returning (xmax = 0) as inserted
   )
   select count(*) filter (where inserted), count(*) filter (where not inserted) into n_ins, n_upd from up;

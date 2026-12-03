@@ -588,9 +588,10 @@
   }
 
   /* Giao PMH: dán theo cột (STT · Mã PMH · Tên PMH · Sale · Ngày giao) */
-  const GCOLS = [['code', 'Mã PMH (List PMH) *'], ['name', 'Tên PMH'], ['sale', 'Sale'], ['date', 'Ngày giao']];
-  const GHEAD = ['stt', 'listpmh', 'mapmh', 'pmh', 'code', 'tenpmh', 'ten', 'sale', 'phansale', 'tensale', 'nhanvien', 'ngaygiao', 'ngay', 'date'];
-  const freshGiao = () => ({ code: '', name: '', sale: '', date: '', defSale: '', defDate: Api.today(), createUsers: true, pw: '123456' });
+  const GCOLS = [['code', 'Mã PMH (List PMH) *'], ['name', 'Tên PMH'], ['sale', 'Sale'], ['date', 'Ngày giao'], ['shop', 'Shop (trống = sale tự gán)']];
+  const GHEAD = ['stt', 'listpmh', 'mapmh', 'pmh', 'code', 'tenpmh', 'ten', 'sale', 'phansale', 'tensale', 'nhanvien', 'ngaygiao', 'ngay', 'date',
+    'shop', 'ganshop', 'tenshop', 'tenshopchuan', 'shopsudung'];
+  const freshGiao = () => ({ code: '', name: '', sale: '', date: '', shop: '', defSale: '', defDate: Api.today(), createUsers: true, pw: '123456' });
   function giaoData() {
     const G = S.giao, cols = Object.fromEntries(GCOLS.map(([k]) => [k, splitLines(G[k])]));
     if (cols.code.some(l => l.includes('\t'))) {
@@ -604,7 +605,7 @@
     return cols;
   }
   function computeGiao() {
-    const G = S.giao, c = giaoData(), out = [], errors = [], warn = [], seen = new Set(), newSales = new Map(), map = new Map(); let dup = 0, unmapped = 0;
+    const G = S.giao, c = giaoData(), out = [], errors = [], warn = [], seen = new Set(), newSales = new Map(), map = new Map(), badShop = new Set(); let dup = 0, unmapped = 0;
     const n = c.code.length, defSale = S.users.find(u => u.username === G.defSale);
     for (const [k, label] of GCOLS.slice(1)) if (c[k].length > n) warn.push(`Cột ${label} có ${c[k].length} dòng, nhiều hơn cột Mã PMH (${n}) — kiểm tra lệch dòng.`);
     for (let i = 0; i < n; i++) {
@@ -621,16 +622,25 @@
       if (!sale) { errors.push(`Dòng ${i + 1}: chưa có Sale (PMH ${code})`); continue; }
       const rawD = String(c.date[i] || '').trim(), date = rawD ? parseDate(rawD) : G.defDate;
       if (!date) { errors.push(`Dòng ${i + 1}: ngày giao không đọc được “${rawD}”`); continue; }
-      out.push({ code, name: String(c.name[i] || '').trim(), sale, sale_name: saleName, date });
+      // Shop gán sẵn: khớp mềm với shop của sale; không có thì vẫn gán nhưng cảnh báo
+      let shop = cleanName(c.shop[i] || '').replace(/^\d{1,3}\s*[.)\-:]\s*/, '');
+      if (shop) {
+        const own = (S.shopList || []).filter(x => x.sale === sale);
+        const hit = own.find(x => shopKey(x.name) === shopKey(shop)) || own.find(x => norm(x.name) === norm(shop));
+        if (hit) { shop = hit.name; if (!pmhShopOk(hit.name)) badShop.add(`${shop} (không thuộc Shop áp dụng PMH)`); }
+        else badShop.add(`${shop} (không thuộc shop của ${saleName})`);
+      }
+      out.push({ code, name: String(c.name[i] || '').trim(), sale, sale_name: saleName, date, shop });
     }
+    if (badShop.size) warn.push(`Shop gán sẵn không khớp danh sách: ${[...badShop].slice(0, 6).join(', ')}${badShop.size > 6 ? '…' : ''} — vẫn gán, kiểm tra lại tên shop.`);
     return { out, errors, warn, dup, newSales, map, unmapped, counts: Object.fromEntries(GCOLS.map(([k]) => [k, c[k].length])) };
   }
   function pmhGiao() {
     if (!S.giao) S.giao = freshGiao();
     const G = S.giao, sales = S.users.filter(u => u.role === 'sale' && u.active);
     $('#pab').innerHTML = `<div class="card"><h3>1. Dán PMH theo từng cột</h3>
-      <p class="muted small" style="margin-top:0">Copy từng cột trong Excel rồi dán vào ô tương ứng. Hoặc copy liền các cột <b>STT · List PMH · Tên PMH · Phân Sale · Ngày giao</b> và dán hết vào ô đầu tiên — app tự tách và bỏ cột STT.</p>
-      <div class="pgrid g4">${GCOLS.map(([k, label]) => `<div><label class="f" for="gc_${k}">${label} <span class="muted" data-gcnt="${k}"></span></label>
+      <p class="muted small" style="margin-top:0">Copy từng cột trong Excel rồi dán vào ô tương ứng. Hoặc copy liền các cột <b>STT · List PMH · Tên PMH · Phân Sale · Ngày giao · Shop</b> và dán hết vào ô đầu tiên — app tự tách và bỏ cột STT. Cột <b>Shop</b> để trống thì sale tự chọn shop.</p>
+      <div class="pgrid g5">${GCOLS.map(([k, label]) => `<div><label class="f" for="gc_${k}">${label} <span class="muted" data-gcnt="${k}"></span></label>
         <textarea id="gc_${k}" data-gcol="${k}" spellcheck="false">${esc(G[k])}</textarea></div>`).join('')}</div></div>
       <div class="card"><h3>2. Mặc định (khi cột Sale / Ngày giao để trống)</h3><div class="row">
         <div><label class="f">Sale mặc định</label><select id="gsale"><option value="">— Không chọn —</option>${sales.map(u => `<option value="${esc(u.username)}" ${G.defSale === u.username ? 'selected' : ''}>${esc(u.full_name || u.username)}</option>`).join('')}</select></div>
@@ -651,12 +661,13 @@
       ${r.errors.length ? `<div class="alert bad">${r.errors.slice(0, 5).map(esc).join('<br>')}${r.errors.length > 5 ? '<br>…' : ''}</div>` : ''}
       ${mapperHtml(r.map, true)}
       ${nNew ? `<div class="alert mid"><div>Tạo <b>${nNew}</b> tài khoản sale mới, mật khẩu <input type="text" id="gpw" value="${esc(G.pw)}" style="width:120px;min-height:32px"></div></div>` : ''}
-      ${r.out.length ? `<div class="tbl-wrap"><table><thead><tr><th>STT</th><th>Mã PMH</th><th>Tên PMH</th><th>Sale</th><th>Ngày giao</th></tr></thead><tbody>
-        ${r.out.slice(0, 10).map((x, i) => `<tr><td class="muted">${i + 1}</td><td class="mono">${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(x.sale_name)}</td><td>${fmtDate(x.date)}</td></tr>`).join('')}</tbody></table></div>
+      ${r.out.length ? `<div class="tbl-wrap"><table><thead><tr><th>STT</th><th>Mã PMH</th><th>Tên PMH</th><th>Sale</th><th>Ngày giao</th><th>Shop</th></tr></thead><tbody>
+        ${r.out.slice(0, 10).map((x, i) => `<tr><td class="muted">${i + 1}</td><td class="mono">${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(x.sale_name)}</td><td>${fmtDate(x.date)}</td>
+          <td>${x.shop ? esc(x.shop) : '<span class="muted small">Sale tự gán</span>'}</td></tr>`).join('')}</tbody></table></div>
         ${r.out.length > 10 ? `<p class="muted small">… và ${r.out.length - 10} PMH nữa</p>` : ''}` : '<p class="muted">Dán mã PMH vào ô ở bước 1 để xem trước.</p>'}
       <div class="row" style="margin-top:12px"><button class="btn primary" id="ggo" ${r.out.length && !r.unmapped ? '' : 'disabled'}>${r.unmapped ? `Gán tài khoản cho ${r.unmapped} dòng ở trên trước` : `Giao ${r.out.length} PMH cho ${nSale} sale`}</button>
         <button class="btn" id="gclr">Xoá dữ liệu dán</button><span class="muted small" id="gprog" style="align-self:center"></span></div>
-      <p class="muted small">Mã PMH đã có sẽ được cập nhật tên / sale / ngày giao, giữ nguyên shop và trạng thái đã dùng.</p>`;
+      <p class="muted small">Mã PMH đã có sẽ được cập nhật tên / sale / ngày giao (và shop nếu có điền); để trống Shop thì giữ shop sale đã chọn và trạng thái đã dùng.</p>`;
     if ($('#gpw')) $('#gpw').oninput = e => { G.pw = e.target.value; };
     bindMapper($('#gprev'), giaoPreview);
     $('#gclr').onclick = () => { S.giao = Object.assign(freshGiao(), { defSale: G.defSale, defDate: G.defDate }); pmhGiao(); };

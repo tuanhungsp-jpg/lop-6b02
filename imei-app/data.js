@@ -233,6 +233,7 @@
       if (pw) for (const r of rows) { const un = r.sale.toLowerCase(); if (!d.users.some(x => x.username === un)) { d.users.push({ username: un, full_name: r.sale_name || un, role: 'sale', active: true, pw: hash(pw), created_at: new Date().toISOString() }); users_created++; } }
       for (const r of rows) {
         const ex = d.pmh.find(p => p.code === r.code), v = { name: r.name || null, sale: r.sale.toLowerCase(), date: r.date };
+        if (r.shop) { v.shop = r.shop; if (!ex || ex.shop !== r.shop) v.shop_at = new Date().toISOString(); }
         if (ex) { Object.assign(ex, v); updated++; } else { d.pmh.push(Object.assign({ id: d.seq++, code: r.code, shop: null, shop_at: null, used: false, used_at: null, used_by: null }, v)); inserted++; }
       }
       save(); return delay({ inserted, updated, users_created });
