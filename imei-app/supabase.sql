@@ -709,10 +709,12 @@ revoke all on public.mwg_shops, public.pmh from anon, authenticated;
 -- Kênh: 'mwg' (TGD · ĐMX) hoặc 'other' (shop ngoài MWG)
 alter table public.mwg_shops add column if not exists channel text not null default 'mwg';
 alter table public.pmh       add column if not exists channel text not null default 'mwg';
+-- Shop do quản lý gán sẵn khi giao → sale không được đổi
+alter table public.pmh       add column if not exists shop_admin boolean not null default false;
 
 create or replace function public._pmh_json(p public.pmh) returns jsonb language sql immutable as $$
   select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'sale', p.sale_username, 'date', p.assign_date,
-    'shop', p.shop, 'shop_at', p.shop_at, 'used', p.used, 'used_at', p.used_at, 'used_by', p.used_by, 'channel', p.channel)
+    'shop', p.shop, 'shop_at', p.shop_at, 'used', p.used, 'used_at', p.used_at, 'used_by', p.used_by, 'channel', p.channel, 'shop_admin', p.shop_admin)
 $$;
 
 -- Danh sách shop: quản lý xem tất cả
@@ -763,10 +765,11 @@ begin
      where coalesce(trim(r->>'code'), '') <> '' and coalesce(trim(r->>'sale'), '') <> ''
   ), up as (
     -- Shop: có điền thì gán sẵn; để trống thì giữ shop sale đã chọn (nếu có)
-    insert into pmh(code, name, sale_username, assign_date, shop, shop_at, channel)
-    select code, nm, sale, d, shop, case when shop is not null then now() end, ch from src
+    insert into pmh(code, name, sale_username, assign_date, shop, shop_at, channel, shop_admin)
+    select code, nm, sale, d, shop, case when shop is not null then now() end, ch, shop is not null from src
     on conflict (code) do update set name = excluded.name, sale_username = excluded.sale_username, assign_date = excluded.assign_date,
       channel = excluded.channel,
+      shop_admin = excluded.shop_admin or pmh.shop_admin,
       shop = coalesce(excluded.shop, pmh.shop),
       shop_at = case when excluded.shop is not null and excluded.shop is distinct from pmh.shop then now() else pmh.shop_at end
     returning (xmax = 0) as inserted
@@ -841,7 +844,13 @@ begin
   u := _auth(p_token);
   select * into p from pmh where id = p_id and (sale_username = u.username or u.role = 'admin');
   if p.id is null then raise exception 'Không tìm thấy PMH'; end if;
-  if nullif(trim(p_shop), '') is not null then
+  if p.shop_admin and u.role <> 'admin' then
+    -- Shop quản lý đã gán: sale không đổi được, chỉ tích đã sử dụng
+    if _shop_key(coalesce(p_shop, '')) <> _shop_key(coalesce(p.shop, '')) then
+      raise exception 'Shop do quản lý gán sẵn, không đổi được. Liên hệ quản lý nếu cần đổi.';
+    end if;
+    p_shop := p.shop;
+  elsif nullif(trim(p_shop), '') is not null then
     -- lấy đúng tên shop đã phân (so sánh mềm)
     select name into canon from mwg_shops where sale_username = p.sale_username and _shop_key(name) = _shop_key(p_shop)
        and channel = p.channel and (p.channel = 'other' or _pmh_shop_ok(name)) limit 1;

@@ -234,7 +234,7 @@
       if (pw) for (const r of rows) { const un = r.sale.toLowerCase(); if (!d.users.some(x => x.username === un)) { d.users.push({ username: un, full_name: r.sale_name || un, role: 'sale', active: true, pw: hash(pw), created_at: new Date().toISOString() }); users_created++; } }
       for (const r of rows) {
         const ex = d.pmh.find(p => p.code === r.code), v = { name: r.name || null, sale: r.sale.toLowerCase(), date: r.date, channel: r.channel === 'other' ? 'other' : 'mwg' };
-        if (r.shop) { v.shop = r.shop; if (!ex || ex.shop !== r.shop) v.shop_at = new Date().toISOString(); }
+        if (r.shop) { v.shop = r.shop; v.shop_admin = true; if (!ex || ex.shop !== r.shop) v.shop_at = new Date().toISOString(); }
         if (ex) { Object.assign(ex, v); updated++; } else { d.pmh.push(Object.assign({ id: d.seq++, code: r.code, shop: null, shop_at: null, used: false, used_at: null, used_by: null }, v)); inserted++; }
       }
       save(); return delay({ inserted, updated, users_created });
@@ -252,7 +252,10 @@
       const u = auth(t), d = load(), p = (d.pmh || []).find(x => x.id === id && (x.sale === u.username || u.role === 'admin'));
       if (!p) throw new Error('Không tìm thấy PMH');
       shop = (shop || '').trim() || null;
-      if (shop) { const pc = p.channel || 'mwg', c = (d.shops || []).find(s => s.sale === p.sale && shopKey(s.name) === shopKey(shop) && (s.channel || 'mwg') === pc && (pc === 'other' || pmhOk(d, s.name))); if (!c && u.role !== 'admin') throw new Error('Shop không nằm trong danh sách shop PMH được phân công cho bạn'); if (c) shop = c.name; }
+      if (p.shop_admin && u.role !== 'admin') {
+        if (shopKey(shop || '') !== shopKey(p.shop || '')) throw new Error('Shop do quản lý gán sẵn, không đổi được. Liên hệ quản lý nếu cần đổi.');
+        shop = p.shop;
+      } else if (shop) { const pc = p.channel || 'mwg', c = (d.shops || []).find(s => s.sale === p.sale && shopKey(s.name) === shopKey(shop) && (s.channel || 'mwg') === pc && (pc === 'other' || pmhOk(d, s.name))); if (!c && u.role !== 'admin') throw new Error('Shop không nằm trong danh sách shop PMH được phân công cho bạn'); if (c) shop = c.name; }
       if (used && !shop) throw new Error('Chọn shop trước khi tích đã sử dụng');
       if (used && !p.used && u.role !== 'admin' && p.date > today()) throw new Error('Chưa đến ngày giao PMH, chưa tích đã sử dụng được');
       const now = new Date().toISOString();

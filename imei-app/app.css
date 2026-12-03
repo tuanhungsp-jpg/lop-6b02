@@ -199,3 +199,4 @@ h3 .chb { height: 24px; min-width: 0; font-size: 12px; vertical-align: 2px; }
   .chseg .chsub { display: none; }
   .chseg .chcnt { white-space: nowrap; }
 }
+.locked-shop { padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); }
