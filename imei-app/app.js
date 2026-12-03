@@ -266,15 +266,56 @@
   const SALE_HEAD = ['sale', 'tensale', 'masale', 'nhanvien', 'tennhanvien', 'nv', 'tennv', 'manv', 'hoten', 'hovaten', 'nvban', 'nhanvienban',
     'salephutrach', 'phutrach', 'pg', 'tenpg', 'nvbaoso', 'username', 'taikhoan'];
   function renderMWG() {
-    const T = Object.entries(MWG_KINDS).map(([k, v]) => [k, `${v.icon} ${v.title}`]);
-    if (!MWG_KINDS[S.mwgTab]) S.mwgTab = 'so-lieu';
+    const T = Object.entries(MWG_KINDS).map(([k, v]) => [k, `${v.icon} ${v.title}`]).concat([['thi-phan', '📈 Thị phần']]);
+    if (!MWG_KINDS[S.mwgTab] && S.mwgTab !== 'thi-phan') S.mwgTab = 'so-lieu';
     $('#main').innerHTML = `<div class="tabs" id="mt">${T.map(([k, t]) => `<button class="tab${S.mwgTab === k ? ' on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="mb2"><div class="boot">Đang tải…</div></div>`;
     $$('#mt .tab').forEach(b => b.onclick = () => { S.mwgTab = b.dataset.t; renderMWG(); });
+    if (S.mwgTab === 'thi-phan') return thiPhan();
     if (S.mwgTab === 'pmh') return S.user.role === 'admin' ? pmhAdmin() : pmhSale();
     (S.user.role === 'admin' ? mwgAdmin : mwgSale)(MWG_KINDS[S.mwgTab]);
   }
   const mwgLive = K => S.mod === 'mwg' && MWG_KINDS[S.mwgTab] === K && !!$('#mb2');
   const mwgErr = e => { $('#mb2').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="mre">Thử lại</button></div>`; $('#mre').onclick = renderMWG; };
+
+  /* ---- Thị phần: đọc thiphan/<ngày>.json; admin thấy hết, sale chỉ thấy dòng của mình ---- */
+  const TP_BRANDS = ['OPPO', 'Apple', 'Samsung', 'Xiaomi', 'Vivo', 'Realme', 'Honor', 'Khác'];
+  const TP_HEAD = ['#0A8F4E', '#D9D9D9', '#1F5BC6', '#F57C1F', '#8CCBF2', '#F7CB15', '#D7262E', '#FFFFFF'];
+  const TP_HTXT = ['#fff', '#111', '#fff', '#fff', '#111', '#111', '#fff', '#111'];
+  const TP_CELL = ['10,143,78', '120,120,120', '31,91,198', '245,124,31', '60,160,220', '230,180,0', '215,38,46', '140,140,150'];
+  const tpLive = () => S.mod === 'mwg' && S.mwgTab === 'thi-phan' && !!$('#mb2');
+  const tpGet = async f => { const r = await fetch(`thiphan/${f}?v=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error('Chưa có số liệu thị phần.'); return r.json(); };
+  const tpPct = (v, t) => v === t ? '100%' : (v / t * 100).toFixed(1).replace('.', ',') + '%';
+  const tpDay = d => { const [y, m, dd] = d.split('-'); return `${dd}/${m}/${y}`; };
+  function tpTable(sec) {
+    return `<div class="card tp-card"><h3>${esc(sec.title)}</h3><div class="tbl-wrap"><table class="tp"><thead><tr><th class="tp-n">${esc(sec.label || '')}</th><th class="num">Thị<br>trường</th>
+      ${TP_BRANDS.map((b, i) => `<th class="tp-b" style="background:${TP_HEAD[i]};color:${TP_HTXT[i]}">${b}</th>`).join('')}</tr></thead><tbody>
+      ${sec.rows.map(r => {
+        const t = r.c.reduce((a, b) => a + b, 0), mx = Math.max(...r.c), warn = r.kind === 'sub' && r.c[0] === 0 && t >= 5 && sec.label === 'Shop';
+        return `<tr class="tp-${r.kind || 'row'}${warn ? ' tp-warn' : ''}"><td class="tp-n">${esc(r.name)}</td><td class="num"><b>${t}</b></td>
+          ${r.c.map((v, i) => v > 0 ? `<td class="tp-c" style="background:rgba(${TP_CELL[i]},${(0.08 + v / t * 0.5).toFixed(2)})"><span class="${v === mx ? 'tp-top' : ''}">${v}</span><small>${tpPct(v, t)}</small></td>`
+            : '<td class="tp-c tp-z">–</td>').join('')}</tr>`;
+      }).join('')}</tbody></table></div></div>`;
+  }
+  async function thiPhan() {
+    let idx, d;
+    try {
+      idx = await tpGet('index.json');
+      const days = (idx.days || []).slice().sort().reverse();
+      if (!days.includes(S.tpDay)) S.tpDay = days[0];
+      d = await tpGet(`${S.tpDay}.json`);
+    } catch (e) { if (tpLive()) mwgErr(e); return; }
+    if (!tpLive()) return;
+    const days = idx.days.slice().sort().reverse(), admin = S.user.role === 'admin';
+    const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean);
+    let secs = d.sections;
+    if (!admin) secs = secs.map(s => ({ ...s, rows: s.rows.filter(r => r.sale && me.includes(norm(r.sale))) })).filter(s => s.rows.length);
+    $('#mb2').innerHTML = `<div class="card"><div class="row" style="align-items:end">
+        <div><label class="f" for="tpd">📈 Số máy & thị phần MWG theo ngày</label><select id="tpd">${days.map(x => `<option value="${x}" ${x === S.tpDay ? 'selected' : ''}>Ngày ${tpDay(x)}</option>`).join('')}</select></div></div>
+        <p class="muted small" style="margin:8px 0 0">Số lớn = số máy, số nhỏ = thị phần trong dòng. Chữ đậm = hãng dẫn đầu.${admin ? ' Dòng tô hồng = shop từ 5 máy chưa bán OPPO.' : ''}</p></div>
+      ${secs.length ? secs.map(tpTable).join('') : `<div class="card"><div class="empty">Ngày này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>`}
+      ${admin && d.note ? `<p class="muted small">${esc(d.note)}</p>` : ''}`;
+    $('#tpd').onchange = e => { S.tpDay = e.target.value; thiPhan(); };
+  }
 
   /* Bảng dữ liệu chung: headers + rows (mảng ô), có ô tìm kiếm */
   function mwgTable(el, headers, rows, opt = {}) {

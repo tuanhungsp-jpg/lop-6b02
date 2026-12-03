@@ -1,0 +1,1000 @@
+{
+ "date": "2026-12-01",
+ "note": "Số máy quy đổi từ bảng share MWG. Topzone (13 máy Apple) có trong KV và tỉnh, không tính vào Team/Sale.",
+ "sections": [
+  {
+   "title": "Theo phạm vi quản lý",
+   "label": "Phạm vi",
+   "rows": [
+    {
+     "name": "Toàn KV (gồm Topzone)",
+     "kind": "kv",
+     "c": [
+      28,
+      91,
+      42,
+      48,
+      20,
+      12,
+      5,
+      2
+     ]
+    },
+    {
+     "name": "Bắc Ninh",
+     "kind": "",
+     "c": [
+      10,
+      38,
+      13,
+      9,
+      5,
+      2,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "Bắc Giang",
+     "kind": "",
+     "c": [
+      6,
+      29,
+      11,
+      13,
+      2,
+      4,
+      3,
+      0
+     ]
+    },
+    {
+     "name": "Lạng Sơn",
+     "kind": "",
+     "c": [
+      6,
+      8,
+      4,
+      9,
+      8,
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "Hưng Yên",
+     "kind": "",
+     "c": [
+      6,
+      16,
+      14,
+      17,
+      5,
+      5,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "Team Trần Tuấn Hưng",
+     "kind": "team",
+     "c": [
+      16,
+      34,
+      17,
+      18,
+      13,
+      3,
+      2,
+      2
+     ]
+    },
+    {
+     "name": "Trần Thị Linh",
+     "kind": "sub",
+     "c": [
+      7,
+      13,
+      8,
+      5,
+      1,
+      2,
+      1,
+      1
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "Nguyễn Thạc Tùng",
+     "kind": "sub",
+     "c": [
+      3,
+      13,
+      5,
+      4,
+      4,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "Nguyễn Thế Anh",
+     "kind": "sub",
+     "c": [
+      6,
+      8,
+      4,
+      9,
+      8,
+      1,
+      1,
+      1
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "Team Phan Đình Quyền",
+     "kind": "team",
+     "c": [
+      12,
+      44,
+      25,
+      30,
+      7,
+      9,
+      3,
+      0
+     ]
+    },
+    {
+     "name": "Đào Đăng Thùy",
+     "kind": "sub",
+     "c": [
+      4,
+      20,
+      7,
+      6,
+      2,
+      2,
+      1,
+      0
+     ]
+    },
+    {
+     "name": "Triệu Viết Hướng",
+     "kind": "sub",
+     "c": [
+      2,
+      9,
+      4,
+      7,
+      0,
+      2,
+      2,
+      0
+     ]
+    },
+    {
+     "name": "Nguyễn Trường Giang",
+     "kind": "sub",
+     "c": [
+      6,
+      15,
+      14,
+      17,
+      5,
+      5,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Theo phân khúc giá · toàn KV",
+   "label": "Phân khúc",
+   "rows": [
+    {
+     "name": "Toàn KV",
+     "kind": "kv",
+     "c": [
+      28,
+      91,
+      42,
+      48,
+      20,
+      12,
+      5,
+      2
+     ]
+    },
+    {
+     "name": "3–5 tr",
+     "kind": "",
+     "c": [
+      1,
+      0,
+      8,
+      12,
+      5,
+      4,
+      4,
+      1
+     ]
+    },
+    {
+     "name": "5–7 tr",
+     "kind": "",
+     "c": [
+      4,
+      0,
+      16,
+      8,
+      5,
+      7,
+      0,
+      1
+     ]
+    },
+    {
+     "name": "7–10 tr",
+     "kind": "",
+     "c": [
+      10,
+      0,
+      7,
+      15,
+      5,
+      1,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "10–15 tr",
+     "kind": "",
+     "c": [
+      7,
+      0,
+      5,
+      7,
+      5,
+      0,
+      1,
+      0
+     ]
+    },
+    {
+     "name": "15–20 tr",
+     "kind": "",
+     "c": [
+      5,
+      0,
+      2,
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "20–30 tr",
+     "kind": "",
+     "c": [
+      1,
+      7,
+      3,
+      1,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "≥ 30 tr",
+     "kind": "",
+     "c": [
+      0,
+      84,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Bắc Ninh · theo shop",
+   "label": "Shop",
+   "rows": [
+    {
+     "name": "Tỉnh Bắc Ninh · trừ Topzone",
+     "kind": "kv",
+     "c": [
+      10,
+      26,
+      13,
+      9,
+      5,
+      2,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "Trần Thị Linh (11 shop)",
+     "kind": "team",
+     "c": [
+      7,
+      13,
+      8,
+      5,
+      1,
+      2,
+      1,
+      1
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "TGD Nguyễn Du",
+     "kind": "sub",
+     "c": [
+      0,
+      6,
+      3,
+      0,
+      0,
+      0,
+      1,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "TGD Âu Cơ",
+     "kind": "sub",
+     "c": [
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "TGD Nam Sơn",
+     "kind": "sub",
+     "c": [
+      2,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "TGD 127 Nguyễn Văn Cừ",
+     "kind": "sub",
+     "c": [
+      1,
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "TGD Nguyễn Đăng Đạo",
+     "kind": "sub",
+     "c": [
+      0,
+      2,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "ĐMX Trí Quả (Ngã 4 Chợ Dâu)",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "ĐMX 33 Lý Thái Tổ",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "TGD 320 Trần Hưng Đạo",
+     "kind": "sub",
+     "c": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "ĐMX 360 Lý Thường Kiệt",
+     "kind": "sub",
+     "c": [
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "ĐMX Ngã Tư Đông Côi",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "ĐMX 21 Nguyễn Văn Cừ",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "Nguyễn Thạc Tùng (12 shop)",
+     "kind": "team",
+     "c": [
+      3,
+      13,
+      5,
+      4,
+      4,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "TGD Mao Trung",
+     "kind": "sub",
+     "c": [
+      1,
+      3,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "TGD Xuân Thụ (Đông Ngàn)",
+     "kind": "sub",
+     "c": [
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "ĐMX Lô A1 Từ Sơn",
+     "kind": "sub",
+     "c": [
+      2,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "TGD 17 Phố Trần Phú",
+     "kind": "sub",
+     "c": [
+      0,
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "TGD Phố Chờ",
+     "kind": "sub",
+     "c": [
+      0,
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "ĐMX Phố Mới",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "TGD Đông Phong",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "ĐMX Hai Bà Trưng (Lim)",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "ĐMX Mao Dộc (Phượng Mao)",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "ĐMX 25 Lý Thái Tổ",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "ĐMX Hoàn Sơn",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "TGD Đại Đồng",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    }
+   ]
+  },
+  {
+   "title": "Lạng Sơn · theo shop",
+   "label": "Shop",
+   "rows": [
+    {
+     "name": "Tỉnh Lạng Sơn",
+     "kind": "kv",
+     "c": [
+      6,
+      8,
+      4,
+      9,
+      8,
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "name": "Nguyễn Thế Anh (17 shop)",
+     "kind": "team",
+     "c": [
+      6,
+      8,
+      4,
+      9,
+      8,
+      1,
+      1,
+      1
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "TGD 33 Trần Đăng Ninh",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      1,
+      6,
+      3,
+      0,
+      1,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "ĐMX Cao Lộc",
+     "kind": "sub",
+     "c": [
+      2,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "ĐMX Na Sầm",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "TGD Thất Khê",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "ĐMX Hữu Lũng",
+     "kind": "sub",
+     "c": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "TGD 209 Trần Đăng Ninh",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "TGD 143 Nguyễn Đình Lộc",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "ĐMX Đồng Đăng",
+     "kind": "sub",
+     "c": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "TGD 263 Quốc Lộ 4B (Lộc Bình)",
+     "kind": "sub",
+     "c": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "ĐMX 206 Trần Đăng Ninh",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "TGD Lê Hồng Phong (Bắc Sơn)",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "TGD 64 Đại Huề (Đồng Mỏ)",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "ĐMX Trần Phú",
+     "kind": "sub",
+     "c": [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "ĐMX 29 Trần Đăng Ninh",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "ĐMX Bình Gia",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "TGD Hữu Lũng",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    },
+    {
+     "name": "ĐMX Đồng Mỏ",
+     "kind": "sub",
+     "c": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thế Anh"
+    }
+   ]
+  }
+ ]
+}

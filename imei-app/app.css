@@ -164,3 +164,20 @@ textarea.big:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
 .pmh-shop select, .pmh-shop input { min-height: 38px; }
 .pmh-used { display: flex; align-items: center; gap: 6px; cursor: pointer; padding-top: 2px; }
 .item.pmh.is-done .mono { text-decoration: none; color: var(--ok); }
+
+/* ---- Thị phần ---- */
+table.tp { font-size: 13px; }
+table.tp th, table.tp td { padding: 6px 6px; text-align: center; border-bottom: 1px solid var(--line); }
+table.tp th.tp-n, table.tp td.tp-n { text-align: left; position: sticky; left: 0; background: var(--card, var(--bg)); z-index: 1; min-width: 120px; max-width: 150px; white-space: normal; line-height: 1.25; }
+table.tp th.tp-b { text-transform: none; font-size: 12px; font-weight: 700; min-width: 54px; letter-spacing: 0; }
+table.tp th.tp-b:last-child { box-shadow: inset 0 0 0 1px var(--line); }
+table.tp td.tp-c { line-height: 1.15; }
+table.tp td.tp-c span { display: block; font-size: 15px; }
+table.tp td.tp-c small { display: block; font-size: 10px; opacity: .75; }
+table.tp td.tp-z { color: var(--muted); }
+table.tp .tp-top { font-weight: 800; }
+table.tp tr.tp-kv td, table.tp tr.tp-team td { font-weight: 700; }
+table.tp tr.tp-kv td.tp-n { background: #e8f4ee; color: #111; }
+table.tp tr.tp-team td.tp-n { background: #ebf1f8; color: #111; }
+table.tp tr.tp-sub td.tp-n { padding-left: 18px; }
+table.tp tr.tp-warn td.tp-n { background: #fdecea; color: #111; }
