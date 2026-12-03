@@ -571,18 +571,20 @@
   /* Sao chép mã → hỏi đã gửi cho PG chưa */
   async function pmhCopy(id) {
     const p = S.pmhMine.pmh.find(x => x.id === id); if (!p) return;
-    // Sao chép đủ: mã PMH + tên PMH + shop (để dán gửi PG qua Zalo)
+    // Nội dung gửi PG: mã PMH + tên PMH + shop
     const text = [p.code, p.name, p.shop ? `Shop: ${p.shop}` : ''].filter(Boolean).join('\n');
-    await copy(text);
-    if (p.pg_sent) return;
-    modal(`<h3>Đã gửi mã cho PG?</h3><p>Đã sao chép:</p><pre class="copied">${esc(text)}</pre>
-      ${p.shop ? '' : '<p class="small" style="color:var(--warn)">⚠️ Phiếu chưa chọn shop — nội dung chưa có tên shop.</p>'}
-      <p class="muted small">Bấm <b>Đã gửi PG</b> để ghi chú phiếu này đã giao cho PG. Chưa gửi thì bấm <b>Bỏ qua</b>.</p>
-      <div class="acts"><button class="btn" data-x>Bỏ qua</button><button class="btn primary" data-ok>📤 Đã gửi PG</button></div>`, (m, close) => {
+    if (p.pg_sent) { await copy(text); return; }   // đã xác nhận giao PG trước đó → sao chép lại để gửi
+    // Chưa giao PG: phải xác nhận gửi PG thì mới được sao chép
+    modal(`<h3>Xác nhận gửi cho PG?</h3><p>Nội dung sẽ sao chép để gửi PG:</p><pre class="copied">${esc(text)}</pre>
+      ${p.shop ? '' : '<p class="small" style="color:var(--warn)">⚠️ Phiếu chưa chọn shop — nên chọn shop trước khi gửi PG.</p>'}
+      <p class="muted small">Bấm <b>Xác nhận gửi PG &amp; sao chép</b>: phiếu được ghi chú <b>đã giao PG</b> và nội dung được sao chép để dán gửi. Chưa gửi thì bấm <b>Huỷ</b>.</p>
+      <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>📤 Xác nhận gửi PG &amp; sao chép</button></div>`, (m, close) => {
       m.querySelector('[data-x]').onclick = close;
       m.querySelector('[data-ok]').onclick = async () => {
         close();
-        try { Object.assign(p, await Api.pmhPg(id, true)); toast(`PMH ${p.code}: đã giao PG`); } catch (e) { fail(e); }
+        await copy(text);   // sao chép ngay trong lúc bấm (trình duyệt điện thoại yêu cầu)
+        try { Object.assign(p, await Api.pmhPg(id, true)); toast(`Đã sao chép · PMH ${p.code} ghi nhận đã giao PG`); }
+        catch (e) { fail(new Error('Đã sao chép nhưng chưa ghi nhận giao PG: ' + e.message)); }
         pmhSaleList();
       };
     });
