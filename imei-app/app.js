@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-03-e';
+  const SCHEMA = '2026-12-03-f';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -506,7 +506,9 @@
     $$('#pch [data-ch]').forEach(b => b.onclick = () => { if (S.pmhCh === b.dataset.ch) return; S.pmhCh = b.dataset.ch; ls.set('pmh_ch', S.pmhCh); onPick(); });
   }
 
-  /* ---- Sale: chọn shop + tích đã sử dụng ---- */
+  /* ---- Sale: chọn shop → Gửi PG (xác nhận → sao chép, tính là đã dùng) ---- */
+  const isSent = p => !!(p.pg_sent || p.used);
+  const pmhText = p => [p.code, p.name, p.shop ? `Shop: ${p.shop}` : ''].filter(Boolean).join('\n');
   async function pmhSale() {
     let d;
     try { d = await Api.pmhMy(); } catch (e) { return pmhLive() && mwgErr(e); }
@@ -517,86 +519,88 @@
       <div style="margin-top:12px"><input type="search" id="pq" placeholder="Tìm mã PMH, tên, shop…" value="${esc(S.pmhQ)}"></div>
       <div id="plist"></div>`;
     $('#pq').oninput = e => { S.pmhQ = e.target.value; pmhSaleList(); };
-    const cnt = { mwg: 0, other: 0 }; for (const p of d.pmh) if (!p.used) cnt[chOf(p)]++;
-    chSeg(Object.fromEntries(Object.entries(cnt).map(([k, n]) => [k, n ? `${n} chưa dùng` : ''])), () => pmhSale());
+    const cnt = { mwg: 0, other: 0 }; for (const p of d.pmh) if (!isSent(p)) cnt[chOf(p)]++;
+    chSeg(Object.fromEntries(Object.entries(cnt).map(([k, n]) => [k, n ? `${n} chưa gửi` : ''])), () => pmhSale());
     pmhSaleSum(); pmhSaleList();
   }
   function pmhSaleSum() {
-    const L = S.pmhMine.pmh.filter(p => chOf(p) === S.pmhCh), noShop = L.filter(p => !p.used && !p.shop).length, unused = L.filter(p => !p.used).length, used = L.length - unused;
+    const L = S.pmhMine.pmh.filter(p => chOf(p) === S.pmhCh), unsent = L.filter(p => !isSent(p)), noShop = unsent.filter(p => !p.shop).length, sent = L.length - unsent.length;
     const shopsCh = S.pmhMine.shops.filter(s => chOf(s) === S.pmhCh);
-    $('#psum').innerHTML = `${noShop ? `<div class="alert mid"><span>🎟️</span><div><b>${noShop} PMH ${chName(S.pmhCh)} chưa điền shop</b> — chọn shop cho từng phiếu bên dưới.</div></div>` : ''}
-      ${shopsCh.length || !L.length ? '' : `<div class="alert bad"><span>⚠️</span><div>Bạn chưa được phân shop ${chName(S.pmhCh)} áp dụng PMH — liên hệ quản lý để được phân shop.</div></div>`}
+    $('#psum').innerHTML = `${noShop ? `<div class="alert mid"><span>🎟️</span><div><b>${noShop} PMH ${chName(S.pmhCh)} chưa chọn shop</b> — chọn shop rồi bấm <b>Gửi PG</b>.</div></div>` : ''}
+      ${shopsCh.length || !unsent.length ? '' : `<div class="alert bad"><span>⚠️</span><div>Bạn chưa được phân shop ${chName(S.pmhCh)} áp dụng PMH — liên hệ quản lý để được phân shop.</div></div>`}
       <div class="stats"><div class="stat"><b>${L.length}</b><span>PMH được giao</span></div>
-        <div class="stat today"><b>${noShop}</b><span>Chưa điền shop</span></div>
-        <div class="stat next"><b>${unused}</b><span>Chưa sử dụng</span></div>
-        <div class="stat done"><b>${used}</b><span>Đã sử dụng (60 ngày)</span></div></div>`;
-    const T = [['unused', 'Chưa dùng'], ['used', 'Đã dùng'], ['all', 'Tất cả']];
+        <div class="stat today"><b>${noShop}</b><span>Chưa chọn shop</span></div>
+        <div class="stat next"><b>${unsent.length}</b><span>Chưa gửi PG</span></div>
+        <div class="stat done"><b>${sent}</b><span>Đã gửi PG (60 ngày)</span></div></div>`;
+    const T = [['unused', 'Chưa gửi PG'], ['used', 'Đã gửi PG'], ['all', 'Tất cả']];
     $('#pvt').innerHTML = T.map(([k, t]) => `<button class="tab${S.pmhView === k ? ' on' : ''}" data-v="${k}">${t}</button>`).join('');
     $$('#pvt .tab').forEach(b => b.onclick = () => { S.pmhView = b.dataset.v; pmhSaleSum(); pmhSaleList(); });
   }
   function pmhSaleList() {
     const q = norm(S.pmhQ), shops = S.pmhMine.shops.filter(s => chOf(s) === S.pmhCh);
-    const list = S.pmhMine.pmh.filter(p => chOf(p) === S.pmhCh && (S.pmhView === 'all' || (S.pmhView === 'used') === p.used)
+    const list = S.pmhMine.pmh.filter(p => chOf(p) === S.pmhCh && (S.pmhView === 'all' || (S.pmhView === 'used') === isSent(p))
       && (!q || norm(p.code + ' ' + (p.name || '') + ' ' + (p.shop || '')).includes(q)));
-    if (!list.length) { $('#plist').innerHTML = `<div class="empty">${q ? 'Không tìm thấy.' : S.pmhView === 'used' ? `Chưa có PMH ${chName(S.pmhCh)} nào đã sử dụng.` : `Không còn PMH ${chName(S.pmhCh)} chưa sử dụng.`}</div>`; return; }
+    if (!list.length) { $('#plist').innerHTML = `<div class="empty">${q ? 'Không tìm thấy.' : S.pmhView === 'used' ? `Chưa gửi PG PMH ${chName(S.pmhCh)} nào.` : `Không còn PMH ${chName(S.pmhCh)} chưa gửi PG.`}</div>`; return; }
     const near = (a, b) => Math.abs(dayDiff(a)) - Math.abs(dayDiff(b)) || dayDiff(a) - dayDiff(b);
     const byDate = new Map(); for (const p of list.slice().sort((a, b) => near(a.date, b.date) || a.id - b.id)) { if (!byDate.has(p.date)) byDate.set(p.date, []); byDate.get(p.date).push(p); }
     const opts = p => `<option value="">${shops.length ? '— Chọn shop —' : '— Chưa được phân shop —'}</option>` + shops.map(s => `<option value="${esc(s.name)}" ${p.shop === s.name ? 'selected' : ''}>${esc(shopLabel(s))}</option>`).join('')
       + (p.shop && !shops.some(s => s.name === p.shop) ? `<option value="${esc(p.shop)}" selected>${esc(p.shop)}</option>` : '');
     let h = '';
     for (const [d, items] of byDate) {
-      const fut = dayDiff(d) > 0, early = items.some(p => p.open_early);
-      h += `<section class="day"><div class="day-h"><h2>Giao ${wd(d)}, ${fmtDate(d)}</h2>${fut ? `<span class="pill next">Sắp giao · ${rel(d)}</span>` : ''}${fut && early ? '<span class="pill done">🔓 Quản lý đã mở sớm</span>' : ''}<span class="muted small">${items.filter(p => p.used).length}/${items.length} đã dùng</span></div><div class="shop">`;
-      for (const p of items) h += `<div class="item pmh${p.used ? ' is-done' : ''}" data-id="${p.id}">
-          <div class="info"><div class="mono">${esc(p.code)}</div><div class="muted small">${esc(p.name || '')}${p.used ? ` · Đã dùng ${fmtTime(p.used_at)}` : ''}</div>
-            ${p.pg_sent ? `<div class="pg-note"><span class="pill done">📤 Đã giao PG ${fmtTime(p.pg_at)}</span> <button type="button" class="btn sm ghost" data-pgundo="${p.id}" title="Bỏ ghi chú đã giao PG">Bỏ</button></div>` : ''}
-            <div class="pmh-shop">${p.shop_admin ? `<div class="locked-shop">🔒 <b>${esc(p.shop)}</b> <span class="small muted">· quản lý đã gán</span></div>`
-              : `<select data-shop="${p.id}" aria-label="Shop sử dụng PMH ${esc(p.code)}" ${shops.length ? '' : 'disabled'}>${opts(p)}</select>`}</div></div>
-          ${p.locked ? `<span class="small muted pmh-used">🔒 Hiện đủ mã ngày ${fmtDate(p.date).slice(0, 5)}</span>`
-            : `<label class="pmh-used"><input type="checkbox" class="chk" data-used="${p.id}" ${p.used ? 'checked' : ''}><span class="small">Đã sử dụng</span></label>
-          <button type="button" class="btn sm ${p.pg_sent ? 'ghost' : ''}" data-copy="${esc(p.code)}" data-pid="${p.id}">Sao chép</button>`}</div>`;
+      const fut = dayDiff(d) > 0;
+      h += `<section class="day"><div class="day-h"><h2>Giao ${wd(d)}, ${fmtDate(d)}</h2>${fut ? '<span class="pill done">🔓 Quản lý đã mở sớm</span>' : ''}<span class="muted small">${items.filter(isSent).length}/${items.length} đã gửi PG</span></div><div class="shop">`;
+      for (const p of items) {
+        const sent = isSent(p);
+        const shopHtml = sent ? `<div class="locked-shop">🏪 <b>${esc(p.shop || '—')}</b></div>`
+          : p.shop_admin ? `<div class="locked-shop">🔒 <b>${esc(p.shop)}</b> <span class="small muted">· quản lý đã gán</span></div>`
+          : `<select data-shop="${p.id}" aria-label="Shop sử dụng PMH ${esc(p.code)}" ${shops.length ? '' : 'disabled'}>${opts(p)}</select>`;
+        h += `<div class="item pmh${sent ? ' is-done' : ''}" data-id="${p.id}">
+          <div class="info"><div class="mono">${esc(p.code)}</div><div class="muted small">${esc(p.name || '')}</div>
+            ${sent ? `<div class="pg-note"><span class="pill done">📤 Đã gửi PG ${fmtTime(p.pg_at || p.used_at)}</span></div>` : ''}
+            <div class="pmh-shop">${shopHtml}</div></div>
+          ${sent ? `<button type="button" class="btn sm" data-recopy="${p.id}">Sao chép lại</button>`
+            : `<button type="button" class="btn primary sm pg-btn" data-send="${p.id}">📤 Gửi PG</button>`}</div>`;
+      }
       h += '</div></section>';
     }
     $('#plist').innerHTML = h;
-    $$('#plist [data-copy]').forEach(b => b.onclick = () => pmhCopy(+b.dataset.pid));
-    $$('#plist [data-pgundo]').forEach(b => b.onclick = async () => {
-      const p = S.pmhMine.pmh.find(x => x.id === +b.dataset.pgundo);
-      if (!await confirmBox('Bỏ ghi chú đã giao PG?', `PMH ${p.code} sẽ trở về chưa giao PG.`, 'Bỏ ghi chú')) return;
-      try { Object.assign(p, await Api.pmhPg(p.id, false)); toast(`Đã bỏ ghi chú giao PG cho ${p.code}`); } catch (e) { fail(e); }
-      pmhSaleList();
-    });
-    $$('#plist [data-shop]').forEach(el => el.onchange = () => pmhSave(+el.dataset.shop, el.value, null));
-    $$('#plist [data-used]').forEach(el => el.onchange = () => pmhSave(+el.dataset.used, null, el.checked));
+    $$('#plist [data-send]').forEach(b => b.onclick = () => pmhSend(+b.dataset.send));
+    $$('#plist [data-recopy]').forEach(b => b.onclick = () => { const p = S.pmhMine.pmh.find(x => x.id === +b.dataset.recopy); if (p) copy(pmhText(p)); });
+    $$('#plist [data-shop]').forEach(el => el.onchange = () => pmhSave(+el.dataset.shop, el.value));
   }
-  /* Sao chép mã → hỏi đã gửi cho PG chưa */
-  async function pmhCopy(id) {
+  /* Gửi PG: xác nhận → máy chủ ghi đã dùng + trả mã đầy đủ → sao chép */
+  function pmhSend(id) {
     const p = S.pmhMine.pmh.find(x => x.id === id); if (!p) return;
-    // Nội dung gửi PG: mã PMH + tên PMH + shop
-    const text = [p.code, p.name, p.shop ? `Shop: ${p.shop}` : ''].filter(Boolean).join('\n');
-    if (p.pg_sent) { await copy(text); return; }   // đã xác nhận giao PG trước đó → sao chép lại để gửi
-    // Chưa giao PG: phải xác nhận gửi PG thì mới được sao chép
-    modal(`<h3>Xác nhận gửi cho PG?</h3><p>Nội dung sẽ sao chép để gửi PG:</p><pre class="copied">${esc(text)}</pre>
-      ${p.shop ? '' : '<p class="small" style="color:var(--warn)">⚠️ Phiếu chưa chọn shop — nên chọn shop trước khi gửi PG.</p>'}
-      <p class="muted small">Bấm <b>Xác nhận gửi PG &amp; sao chép</b>: phiếu được ghi chú <b>đã giao PG</b> và nội dung được sao chép để dán gửi. Chưa gửi thì bấm <b>Huỷ</b>.</p>
-      <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>📤 Xác nhận gửi PG &amp; sao chép</button></div>`, (m, close) => {
+    if (!p.shop) { toast('Chọn shop trước khi gửi PG', { error: true }); const el = $(`[data-shop="${id}"]`); if (el) el.focus(); return; }
+    modal(`<h3>Xác nhận gửi PMH cho PG?</h3>
+      <pre class="copied">${esc(pmhText(p))}</pre>
+      <p class="muted small">Bấm <b>Xác nhận gửi PG</b>: phiếu được tính <b>ĐÃ SỬ DỤNG</b>, mã đầy đủ hiện ra và được <b>sao chép</b> để dán gửi PG. Sau khi gửi, chỉ quản lý mới đặt lại được.</p>
+      <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>📤 Xác nhận gửi PG</button></div>`, (m, close) => {
       m.querySelector('[data-x]').onclick = close;
       m.querySelector('[data-ok]').onclick = async () => {
+        const ok = m.querySelector('[data-ok]'); ok.disabled = true; ok.textContent = 'Đang gửi…';
+        let r;
+        try { r = await Api.pmhPg(id, true); } catch (e) { close(); fail(e); return; }
+        Object.assign(p, r, { masked: false });
         close();
-        await copy(text);   // sao chép ngay trong lúc bấm (trình duyệt điện thoại yêu cầu)
-        try { Object.assign(p, await Api.pmhPg(id, true)); toast(`Đã sao chép · PMH ${p.code} ghi nhận đã giao PG`); }
-        catch (e) { fail(new Error('Đã sao chép nhưng chưa ghi nhận giao PG: ' + e.message)); }
-        pmhSaleList();
+        const text = pmhText(p);
+        await copy(text);
+        // Hiện lại nội dung + nút sao chép (phòng điện thoại chặn sao chép tự động)
+        modal(`<h3>✅ Đã gửi PG</h3><p>Nội dung đã được sao chép — mở Zalo và dán (giữ ô chat → Dán) để gửi PG:</p>
+          <pre class="copied">${esc(text)}</pre>
+          <div class="acts"><button class="btn" data-cp>Sao chép lại</button><button class="btn primary" data-x>Xong</button></div>`, (m2, close2) => {
+          m2.querySelector('[data-cp]').onclick = () => copy(text);
+          m2.querySelector('[data-x]').onclick = close2;
+        });
+        pmhSaleSum(); pmhSaleList();
+        const cnt = { mwg: 0, other: 0 }; for (const x of S.pmhMine.pmh) if (!isSent(x)) cnt[chOf(x)]++;
+        chSeg(Object.fromEntries(Object.entries(cnt).map(([k, n]) => [k, n ? `${n} chưa gửi` : ''])), () => pmhSale());
       };
     });
   }
-  async function pmhSave(id, shop, used) {
+  async function pmhSave(id, shop) {
     const p = S.pmhMine.pmh.find(x => x.id === id);
-    const newShop = shop === null ? p.shop : shop, newUsed = used === null ? p.used : used;
-    if (newUsed && !newShop) { toast('Chọn shop trước khi tích đã sử dụng', { error: true }); pmhSaleList(); return; }
-    try {
-      Object.assign(p, await Api.pmhUpdate(id, newShop, newUsed));
-      toast(used === null ? `Đã lưu shop cho PMH ${p.code}` : newUsed ? `PMH ${p.code} đã sử dụng tại ${p.shop}` : `Bỏ đánh dấu PMH ${p.code}`);
-    } catch (e) { fail(e); }
+    try { Object.assign(p, await Api.pmhUpdate(id, shop, false)); toast(shop ? `Đã chọn shop ${p.shop} cho PMH` : 'Đã bỏ chọn shop'); } catch (e) { fail(e); }
     pmhSaleSum(); pmhSaleList();
   }
 
@@ -651,7 +655,7 @@
           <div><label class="f">Sale</label><select id="pfs"><option value="">Tất cả sale</option>${sales.map(s => `<option value="${esc(s)}" ${S.pf.sale === s ? 'selected' : ''}>${esc(userName(s))}</option>`).join('')}</select></div>
           <div><label class="f">Trạng thái</label><select id="pfst">${[['', 'Tất cả'], ['future', 'Chưa đến ngày giao'], ['noshop', 'Chưa điền shop'], ['nopg', 'Chưa giao PG'], ['pg', 'Đã giao PG'], ['unused', 'Chưa sử dụng'], ['used', 'Đã sử dụng']].map(([v, t]) => `<option value="${v}" ${S.pf.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
           <div><label class="f">Tìm kiếm</label><input type="search" id="pfq" placeholder="Mã PMH, tên, shop" value="${esc(S.pf.q)}"></div></div>
-        <div class="row" style="margin-top:12px"><button class="btn" id="popen">🔓 Mở sớm PMH đã chọn</button><button class="btn danger" id="pdel">Xoá PMH đã chọn</button><button class="btn primary" id="pexp">Xuất Excel</button><span class="muted small" id="pinfo" style="align-self:center"></span></div></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="popen">🔓 Mở sớm PMH đã chọn</button><button class="btn" id="preset">↩ Đặt lại chưa dùng (đã chọn)</button><button class="btn danger" id="pdel">Xoá PMH đã chọn</button><button class="btn primary" id="pexp">Xuất Excel</button><span class="muted small" id="pinfo" style="align-self:center"></span></div></div>
       <div class="card"><div class="tbl-wrap" id="ptbl"></div></div>`;
     $('#pfm').onchange = e => { S.pf.month = e.target.value; pmhListAdmin(); };
     $$('[data-pm]').forEach(b => b.onclick = () => { S.pf.month = shiftMonth(S.pf.month, +b.dataset.pm); pmhListAdmin(); });
@@ -666,6 +670,11 @@
       const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'PMH');
       XLSX.writeFile(wb, `pmh_${chName(S.pmhCh)}_${S.pf.month}.xlsx`);
     };
+    $('#preset').onclick = () => {
+      const ids = S.pmhAll.filter(p => S.pmhSel.has(p.id) && (p.used || p.pg_sent)).map(p => p.id);
+      if (!ids.length) return toast('Chọn các PMH đã dùng / đã gửi PG (ô vuông đầu dòng)', { error: true });
+      pmhResetIds(ids);
+    };
     $('#popen').onclick = () => {
       const ids = S.pmhAll.filter(p => S.pmhSel.has(p.id) && dayDiff(p.date) > 0 && !p.open_early).map(p => p.id);
       if (!ids.length) return toast('Chọn các PMH chưa đến ngày giao (ô vuông đầu dòng)', { error: true });
@@ -677,6 +686,10 @@
       try { await Api.pmhDelete(ids); toast(`Đã xoá ${ids.length} PMH`); pmhListAdmin(); } catch (e) { fail(e); }
     };
     pmhTableAdmin();
+  }
+  async function pmhResetIds(ids) {
+    if (!await confirmBox('Đặt lại chưa dùng?', `${ids.length} PMH sẽ bỏ trạng thái đã gửi PG / đã dùng. Sale sẽ thấy lại nút Gửi PG (mã ẩn 4 ký tự cuối).`, 'Đặt lại')) return;
+    try { await Api.pmhReset(ids); toast(`Đã đặt lại ${ids.length} PMH về chưa dùng`); pmhListAdmin(); } catch (e) { fail(e); }
   }
   async function pmhOpenIds(ids, open) {
     if (open && !await confirmBox('Mở sớm PMH?', `${ids.length} PMH chưa đến ngày giao sẽ hiện đủ mã cho sale ngay — sale sao chép, gửi PG và tích đã dùng được luôn.`, 'Mở sớm')) return;
@@ -697,11 +710,12 @@
           : ` <span class="pill next">🔒 Ẩn mã</span> <button class="btn sm" data-open="${p.id}" data-v="1">Mở sớm</button>`) : ''}</td>
         <td>${p.shop ? `${p.shop_admin ? '🔒 ' : ''}${esc(p.shop)}${p.shop_admin ? '' : ' <span class="small muted">(sale chọn)</span>'}` : '<span class="pill today">Chưa điền</span>'}</td>
         <td>${p.pg_sent ? `<span class="pill done">📤 ${fmtTime(p.pg_at)}</span>` : '<span class="muted small">—</span>'}</td>
-        <td>${p.used ? `<span class="pill done">Đã dùng</span> <span class="small muted">${fmtTime(p.used_at)}</span>` : '<span class="pill next">Chưa dùng</span>'}</td></tr>`).join('')}
+        <td>${p.used || p.pg_sent ? `<span class="pill done">Đã dùng</span> <span class="small muted">${fmtTime(p.used_at || p.pg_at)}</span> <button class="btn sm ghost" data-reset="${p.id}" title="Đặt lại chưa dùng">↩ Đặt lại</button>` : '<span class="pill next">Chưa dùng</span>'}</td></tr>`).join('')}
       </tbody></table>${list.length > 500 ? `<p class="muted small">Hiện 500/${list.length} dòng — xuất Excel để xem đủ.</p>` : ''}` : '<div class="empty">Không có PMH phù hợp.</div>';
     $('#pinfo').textContent = `${list.length} PMH · đã chọn ${S.pmhSel.size}`;
     if ($('#psa')) $('#psa').onchange = e => { list.forEach(p => e.target.checked ? S.pmhSel.add(p.id) : S.pmhSel.delete(p.id)); pmhTableAdmin(); };
     $$('#ptbl [data-open]').forEach(b => b.onclick = () => pmhOpenIds([+b.dataset.open], b.dataset.v === '1'));
+    $$('#ptbl [data-reset]').forEach(b => b.onclick = () => pmhResetIds([+b.dataset.reset]));
     $$('#ptbl [data-pid]').forEach(c => c.onchange = () => { c.checked ? S.pmhSel.add(+c.dataset.pid) : S.pmhSel.delete(+c.dataset.pid); $('#pinfo').textContent = `${list.length} PMH · đã chọn ${S.pmhSel.size}`; });
   }
 

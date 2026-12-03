@@ -834,31 +834,43 @@ end $$;
 grant execute on function public.admin_pmh_shops(text, jsonb) to anon;
 revoke execute on function public._pmh_shop_ok(text), public._shop_key(text) from public, anon, authenticated;
 
--- Sale: PMH của mình (chưa dùng: tất cả; đã dùng: 60 ngày gần đây) + danh sách shop của mình
+-- Phiếu PMH cho sale xem: chưa gửi PG → ẩn 4 ký tự cuối; đã gửi PG / đã dùng → hiện đủ mã
+create or replace function public._pmh_sale_json(p public.pmh) returns jsonb
+language sql stable as $$
+  select case when p.pg_sent or p.used then _pmh_json(p)
+              else _pmh_json(p) || jsonb_build_object('masked', true, 'code', left(p.code, greatest(length(p.code) - 4, 0)) || '****') end
+$$;
+
+-- Sale: PMH của mình đã đến ngày giao (hoặc được mở sớm); đã dùng chỉ lấy 60 ngày gần đây + danh sách shop của mình
 create or replace function public.pmh_my(p_token text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare u public.app_users;
 begin
   u := _auth(p_token);
   return jsonb_build_object(
-    'pmh', coalesce((select jsonb_agg(case when p.assign_date > _vn_today() and not p.open_early
-                    then _pmh_json(p) || jsonb_build_object('locked', true, 'code', left(p.code, greatest(length(p.code) - 4, 0)) || '****')
-                    else _pmh_json(p) end order by p.assign_date desc, p.id) from pmh p
-             where p.sale_username = u.username and (not p.used or p.used_at > now() - interval '60 days')), '[]'::jsonb),
+    'pmh', coalesce((select jsonb_agg(_pmh_sale_json(p) order by p.assign_date desc, p.id) from pmh p
+             where p.sale_username = u.username
+               and (p.assign_date <= _vn_today() or p.open_early)
+               and (not p.used or p.used_at > now() - interval '60 days')), '[]'::jsonb),
     'shops', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'qty', qty, 'channel', channel) order by ord, id) from mwg_shops
              where sale_username = u.username and (channel = 'other' or _pmh_shop_ok(name))), '[]'::jsonb));
 end $$;
 
--- Sale điền shop / tích đã dùng (quản lý sửa được mọi phiếu)
+-- Sale chọn shop (trước khi gửi PG). Quản lý sửa được mọi phiếu (kể cả đã dùng).
 create or replace function public.pmh_update(p_token text, p_id bigint, p_shop text, p_used boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare u public.app_users; p public.pmh; canon text;
+declare u public.app_users; p public.pmh; canon text; adm boolean;
 begin
-  u := _auth(p_token);
-  select * into p from pmh where id = p_id and (sale_username = u.username or u.role = 'admin');
+  u := _auth(p_token); adm := u.role = 'admin';
+  select * into p from pmh where id = p_id and (sale_username = u.username or adm);
   if p.id is null then raise exception 'Không tìm thấy PMH'; end if;
-  if p.shop_admin and u.role <> 'admin' then
-    -- Shop quản lý đã gán: sale không đổi được, chỉ tích đã sử dụng
+  if not adm then
+    if p.assign_date > _vn_today() and not p.open_early then raise exception 'Chưa đến ngày giao PMH'; end if;
+    if p.pg_sent or p.used then raise exception 'PMH đã gửi PG — chỉ quản lý mới sửa được'; end if;
+    if p_used then raise exception 'Bấm “Gửi PG” để sử dụng PMH'; end if;
+  end if;
+  if p.shop_admin and not adm then
+    -- Shop quản lý đã gán: sale không đổi được
     if _shop_key(coalesce(p_shop, '')) <> _shop_key(coalesce(p.shop, '')) then
       raise exception 'Shop do quản lý gán sẵn, không đổi được. Liên hệ quản lý nếu cần đổi.';
     end if;
@@ -867,15 +879,12 @@ begin
     -- lấy đúng tên shop đã phân (so sánh mềm)
     select name into canon from mwg_shops where sale_username = p.sale_username and _shop_key(name) = _shop_key(p_shop)
        and channel = p.channel and (p.channel = 'other' or _pmh_shop_ok(name)) limit 1;
-    if canon is null and u.role <> 'admin' then
+    if canon is null and not adm then
       raise exception 'Shop không nằm trong danh sách shop PMH được phân công cho bạn';
     end if;
     p_shop := coalesce(canon, trim(p_shop));
   end if;
-  if p_used and nullif(trim(p_shop), '') is null then raise exception 'Chọn shop trước khi tích đã sử dụng'; end if;
-  if p_used and not p.used and u.role <> 'admin' and p.assign_date > _vn_today() and not p.open_early then
-    raise exception 'Chưa đến ngày giao PMH, chưa tích đã sử dụng được';
-  end if;
+  if not adm then p_used := p.used; end if;
   update pmh set
      shop = nullif(trim(p_shop), ''),
      shop_at = case when nullif(trim(p_shop), '') is distinct from shop then now() else shop_at end,
@@ -883,18 +892,16 @@ begin
      used_at = case when p_used and not used then now() when not p_used then null else used_at end,
      used_by = case when p_used and not used then u.username when not p_used then null else used_by end
    where id = p_id returning * into p;
-  if u.role <> 'admin' and p.assign_date > _vn_today() and not p.open_early then
-    return _pmh_json(p) || jsonb_build_object('locked', true, 'code', left(p.code, greatest(length(p.code) - 4, 0)) || '****');
-  end if;
-  return _pmh_json(p);
+  return case when adm then _pmh_json(p) else _pmh_sale_json(p) end;
 end $$;
 
-revoke execute on function public._pmh_json(public.pmh) from public, anon, authenticated;
+revoke execute on function public._pmh_json(public.pmh), public._pmh_sale_json(public.pmh) from public, anon, authenticated;
 grant execute on function public.admin_shops(text), public.admin_shops_set(text, text, jsonb, text), public.admin_pmh_import(text, jsonb, text),
   public.admin_pmh_list(text, date, date), public.admin_pmh_delete(text, bigint[]), public.pmh_my(text),
   public.pmh_update(text, bigint, text, boolean) to anon;
 
--- Sale xác nhận đã gửi mã PMH cho PG (sau khi bấm Sao chép)
+-- Gửi PG: sale xác nhận → phiếu được tính ĐÃ DÙNG, trả về mã đầy đủ để sao chép.
+-- p_sent = false (đặt lại chưa dùng): chỉ quản lý.
 create or replace function public.pmh_pg(p_token text, p_id bigint, p_sent boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare u public.app_users; p public.pmh;
@@ -902,13 +909,33 @@ begin
   u := _auth(p_token);
   select * into p from pmh where id = p_id and (sale_username = u.username or u.role = 'admin');
   if p.id is null then raise exception 'Không tìm thấy PMH'; end if;
-  if p_sent and u.role <> 'admin' and p.assign_date > _vn_today() and not p.open_early then
-    raise exception 'Chưa đến ngày giao PMH';
+  if not p_sent then
+    if u.role <> 'admin' then raise exception 'PMH đã gửi PG — chỉ quản lý mới đặt lại được'; end if;
+    update pmh set pg_sent = false, pg_at = null, used = false, used_at = null, used_by = null where id = p_id returning * into p;
+    return _pmh_json(p);
   end if;
-  update pmh set pg_sent = p_sent, pg_at = case when p_sent then coalesce(pg_at, now()) end where id = p_id returning * into p;
-  return jsonb_build_object('id', p.id, 'pg_sent', p.pg_sent, 'pg_at', p.pg_at);
+  if u.role <> 'admin' then
+    if p.assign_date > _vn_today() and not p.open_early then raise exception 'Chưa đến ngày giao PMH'; end if;
+    if nullif(trim(p.shop), '') is null then raise exception 'Chọn shop trước khi gửi PG'; end if;
+  end if;
+  update pmh set pg_sent = true, pg_at = coalesce(pg_at, now()),
+         used = true, used_at = coalesce(used_at, now()), used_by = coalesce(used_by, u.username)
+   where id = p_id returning * into p;
+  return _pmh_json(p);
 end $$;
 grant execute on function public.pmh_pg(text, bigint, boolean) to anon;
+
+-- Quản lý đặt lại "chưa dùng" cho nhiều phiếu
+create or replace function public.admin_pmh_reset(p_token text, p_ids bigint[]) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  perform _admin(p_token);
+  update pmh set pg_sent = false, pg_at = null, used = false, used_at = null, used_by = null where id = any(p_ids);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+grant execute on function public.admin_pmh_reset(text, bigint[]) to anon;
 
 -- Quản lý mở sớm / khoá lại PMH chưa đến ngày giao
 create or replace function public.admin_pmh_open(p_token text, p_ids bigint[], p_open boolean) returns int
@@ -944,5 +971,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-e')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-f')
 on conflict (key) do update set value = excluded.value;

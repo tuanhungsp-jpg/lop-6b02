@@ -71,6 +71,7 @@
     pmhUpdate: (t, id, shop, used) => rpc('pmh_update', { p_token: t, p_id: id, p_shop: shop || null, p_used: !!used }),
     pmhPg: (t, id, sent) => rpc('pmh_pg', { p_token: t, p_id: id, p_sent: !!sent }),
     pmhOpen: (t, ids, open) => rpc('admin_pmh_open', { p_token: t, p_ids: ids, p_open: !!open }),
+    pmhReset: (t, ids) => rpc('admin_pmh_reset', { p_token: t, p_ids: ids }),
   };
 
   /* ---------------- Dùng thử (localStorage) ---------------- */
@@ -125,6 +126,8 @@
 
   const shopKey = v => String(v == null ? '' : v).normalize('NFC').replace(/[\u00a0\u200b\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
   const pmhOk = (d, name) => !(d.pmhShops && d.pmhShops.length) || d.pmhShops.some(x => shopKey(x) === shopKey(name));
+  // Sale xem PMH: chưa gửi PG → ẩn 4 ký tự cuối
+  const saleView = p => p.pg_sent || p.used ? p : Object.assign(p, { masked: true, code: p.code.slice(0, -4) + '****' });
   const Local = {
     async login(u, p) {
       const d = load(), usr = d.users.find(x => x.username === String(u).trim().toLowerCase() && x.active);
@@ -244,39 +247,51 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-03-e'; },
+    async schemaVersion() { return '2026-12-03-f'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
-      const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5;
-      const td = today(), mask = p => p.date > td && !p.open_early ? Object.assign(p, { locked: true, code: p.code.slice(0, -4) + '****' }) : p;
-      return delay(clone({ pmh: clone((d.pmh || []).filter(p => p.sale === u.username && (!p.used || new Date(p.used_at) > lim)).sort((a, b) => b.date.localeCompare(a.date) || a.id - b.id)).map(mask),
+      const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();
+      return delay(clone({ pmh: clone((d.pmh || []).filter(p => p.sale === u.username && (p.date <= td || p.open_early) && (!p.used || new Date(p.used_at) > lim))
+          .sort((a, b) => b.date.localeCompare(a.date) || a.id - b.id)).map(saleView),
         shops: (d.shops || []).filter(s => s.sale === u.username && ((s.channel || 'mwg') === 'other' || pmhOk(d, s.name))).map(s => ({ name: s.name, qty: s.qty, channel: s.channel || 'mwg' })) }));
     },
     async pmhOpen(t, ids, open) { admin(t); const d = load(), s = new Set(ids); let n = 0; for (const p of d.pmh || []) if (s.has(p.id)) { p.open_early = !!open; n++; } save(); return delay(n); },
+    async pmhReset(t, ids) { admin(t); const d = load(), s = new Set(ids); let n = 0; for (const p of d.pmh || []) if (s.has(p.id)) { Object.assign(p, { pg_sent: false, pg_at: null, used: false, used_at: null, used_by: null }); n++; } save(); return delay(n); },
     async pmhPg(t, id, sent) {
       const u = auth(t), d = load(), p = (d.pmh || []).find(x => x.id === id && (x.sale === u.username || u.role === 'admin'));
       if (!p) throw new Error('Không tìm thấy PMH');
-      if (sent && u.role !== 'admin' && p.date > today() && !p.open_early) throw new Error('Chưa đến ngày giao PMH');
-      p.pg_sent = !!sent; p.pg_at = sent ? (p.pg_at || new Date().toISOString()) : null; save();
-      return delay({ id: p.id, pg_sent: p.pg_sent, pg_at: p.pg_at });
+      if (!sent) {
+        if (u.role !== 'admin') throw new Error('PMH đã gửi PG — chỉ quản lý mới đặt lại được');
+        Object.assign(p, { pg_sent: false, pg_at: null, used: false, used_at: null, used_by: null }); save(); return delay(clone(p));
+      }
+      if (u.role !== 'admin') {
+        if (p.date > today() && !p.open_early) throw new Error('Chưa đến ngày giao PMH');
+        if (!p.shop) throw new Error('Chọn shop trước khi gửi PG');
+      }
+      const now = new Date().toISOString();
+      Object.assign(p, { pg_sent: true, pg_at: p.pg_at || now, used: true, used_at: p.used_at || now, used_by: p.used_by || u.username }); save();
+      return delay(clone(p));
     },
     async pmhUpdate(t, id, shop, used) {
-      const u = auth(t), d = load(), p = (d.pmh || []).find(x => x.id === id && (x.sale === u.username || u.role === 'admin'));
+      const u = auth(t), d = load(), adm = u.role === 'admin', p = (d.pmh || []).find(x => x.id === id && (x.sale === u.username || adm));
       if (!p) throw new Error('Không tìm thấy PMH');
+      if (!adm) {
+        if (p.date > today() && !p.open_early) throw new Error('Chưa đến ngày giao PMH');
+        if (p.pg_sent || p.used) throw new Error('PMH đã gửi PG — chỉ quản lý mới sửa được');
+        if (used) throw new Error('Bấm “Gửi PG” để sử dụng PMH');
+      }
       shop = (shop || '').trim() || null;
-      if (p.shop_admin && u.role !== 'admin') {
+      if (p.shop_admin && !adm) {
         if (shopKey(shop || '') !== shopKey(p.shop || '')) throw new Error('Shop do quản lý gán sẵn, không đổi được. Liên hệ quản lý nếu cần đổi.');
         shop = p.shop;
-      } else if (shop) { const pc = p.channel || 'mwg', c = (d.shops || []).find(s => s.sale === p.sale && shopKey(s.name) === shopKey(shop) && (s.channel || 'mwg') === pc && (pc === 'other' || pmhOk(d, s.name))); if (!c && u.role !== 'admin') throw new Error('Shop không nằm trong danh sách shop PMH được phân công cho bạn'); if (c) shop = c.name; }
-      if (used && !shop) throw new Error('Chọn shop trước khi tích đã sử dụng');
-      if (used && !p.used && u.role !== 'admin' && p.date > today() && !p.open_early) throw new Error('Chưa đến ngày giao PMH, chưa tích đã sử dụng được');
+      } else if (shop) { const pc = p.channel || 'mwg', c = (d.shops || []).find(s => s.sale === p.sale && shopKey(s.name) === shopKey(shop) && (s.channel || 'mwg') === pc && (pc === 'other' || pmhOk(d, s.name))); if (!c && !adm) throw new Error('Shop không nằm trong danh sách shop PMH được phân công cho bạn'); if (c) shop = c.name; }
+      if (!adm) used = p.used;
       const now = new Date().toISOString();
       if (shop !== p.shop) p.shop_at = now;
       p.shop = shop;
       if (used && !p.used) { p.used_at = now; p.used_by = u.username; } if (!used) { p.used_at = null; p.used_by = null; }
       p.used = !!used; save();
-      const r = clone(p); if (u.role !== 'admin' && r.date > today() && !r.open_early) Object.assign(r, { locked: true, code: r.code.slice(0, -4) + '****' });
-      return delay(r);
+      return delay(adm ? clone(p) : saleView(clone(p)));
     },
     async mwgDelete(t, id) { admin(t); const d = load(); if (d.mwg) { d.mwg.batches = d.mwg.batches.filter(b => b.id !== id); d.mwg.rows = d.mwg.rows.filter(r => r.batch_id !== id); } save(); },
     async remind(t, users) { admin(t); return delay({ sent: [], not_linked: users, nothing: [] }); },
@@ -327,6 +342,7 @@
     pmhUpdate: (id, shop, used) => call('pmhUpdate', id, shop, used),
     pmhPg: (id, sent) => call('pmhPg', id, sent),
     pmhOpen: (ids, open) => call('pmhOpen', ids, open),
+    pmhReset: ids => call('pmhReset', ids),
     resetDemo: () => Local.resetDemo(),
   };
 })();
