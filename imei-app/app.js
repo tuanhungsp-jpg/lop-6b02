@@ -708,7 +708,10 @@
         ${[...bySale].map(([s, list]) => { const ok = list.filter(x => inPl(x.name)); return `<tr><td><b>${esc(userName(s))}</b></td><td class="num">${ok.length}</td><td class="small" style="white-space:normal;min-width:260px">${ok.map(x => esc(x.name)).join(' · ') || '<span class="pill late">Không có shop PMH</span>'}</td></tr>`; }).join('')}
       </tbody></table></div></div>` : ''}
       <div class="card"><h3>Nhập danh sách shop theo sale</h3>
-      <p class="muted small" style="margin-top:0">Dán nguyên đoạn danh sách: dòng <b>tên sale</b>, bên dưới là các dòng <b>“1. Tên shop”</b> (số trong ngoặc ở cuối sẽ tự bỏ). Có thể dán nhiều sale cùng lúc. Lưu sẽ <b>thay thế</b> danh sách shop cũ của các sale đó.</p>
+      <div class="drop" id="sfdrop" tabindex="0" role="button" style="padding:16px"><b>📄 Tải file Excel chia shop</b> (cột <b>Sale</b> + <b>Tên shop</b>; nếu có sheet <b>“Đối chiếu … shop”</b> thì lấy luôn làm Shop áp dụng PMH)<br><span class="muted small">.xlsx · .xls · .csv — hoặc dán chữ vào ô bên dưới</span></div>
+      <input type="file" id="sfi" accept=".xlsx,.xls,.csv" class="hide">
+      ${S.plPending ? `<div class="alert mid"><span>🎟️</span><div>Đã đọc <b>${S.plPending.length} shop áp dụng PMH</b> từ file — sẽ lưu cùng lúc khi bấm <b>Lưu shop</b>.</div></div>` : ''}
+      <p class="muted small" style="margin-top:10px">Dán nguyên đoạn danh sách: dòng <b>tên sale</b>, bên dưới là các dòng <b>“1. Tên shop”</b> (số trong ngoặc ở cuối sẽ tự bỏ). Có thể dán nhiều sale cùng lúc. Lưu sẽ <b>thay thế</b> danh sách shop cũ của các sale đó.</p>
       <textarea id="stx" class="big" spellcheck="false" placeholder="Nguyễn Thế Anh (17 shop)&#10;&#10;1. TGD 33 Trần Đăng Ninh&#10;2. ĐMX Cao Lộc&#10;…&#10;&#10;Trần Thị Linh (11 shop, 38 máy)&#10;&#10;1. TGD Nguyễn Du (10)&#10;…">${esc(S.shopTxt)}</textarea>
       <div id="sprev"></div></div>
       <div class="card"><h3>Danh sách shop hiện tại (${bySale.size} sale · ${S.shopList.length} shop)</h3>${bySale.size ? `<div class="tbl-wrap"><table><thead><tr><th>Sale</th><th class="num">Số shop</th><th>Shop</th><th></th></tr></thead><tbody>
@@ -716,6 +719,13 @@
           <td class="small" style="white-space:normal;min-width:260px">${list.map(x => esc(shopLabel(x))).join(' · ')}</td><td><button class="btn sm" data-sedit="${esc(s)}">Sửa</button></td></tr>`).join('')}</tbody></table></div>`
         : '<div class="empty">Chưa có danh sách shop nào.</div>'}</div>`;
     $('#stx').oninput = e => { S.shopTxt = e.target.value; shopPreview(); };
+    const sfi = $('#sfi'), sfd = $('#sfdrop');
+    sfd.onclick = () => sfi.click();
+    sfd.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sfi.click(); } };
+    sfd.ondragover = e => { e.preventDefault(); sfd.classList.add('over'); };
+    sfd.ondragleave = () => sfd.classList.remove('over');
+    sfd.ondrop = e => { e.preventDefault(); sfd.classList.remove('over'); if (e.dataTransfer.files[0]) shopFile(e.dataTransfer.files[0]); };
+    sfi.onchange = () => { if (sfi.files[0]) shopFile(sfi.files[0]); sfi.value = ''; };
     const parsePl = () => {
       const all = S.shopList.map(x => x.name), seen = new Set(), out = [], unknown = [];
       for (const raw of splitLines($('#pls').value)) {
@@ -747,6 +757,36 @@
     });
     shopPreview();
   }
+  /* Đọc file Excel chia shop: sheet có cột Sale + Tên shop; sheet "Đối chiếu" → shop áp dụng PMH */
+  async function shopFile(file) {
+    if (!window.XLSX) return toast('Thư viện Excel chưa tải xong, thử lại sau giây lát', { error: true });
+    try {
+      const buf = await file.arrayBuffer(), isCsv = /\.(csv|txt)$/i.test(file.name);
+      const wb = isCsv ? XLSX.read(new TextDecoder('utf-8').decode(buf), { type: 'string', raw: true }) : XLSX.read(buf, { type: 'array' });
+      const SHOP_H = ['tenshopchuan', 'tenshop', 'shop', 'cuahang', 'sieuthi', 'tencuahang'], SALE_H = ['sale', 'tensale', 'nhanvien', 'nv', 'salephutrach'];
+      const read = name => {
+        const aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: false, blankrows: false });
+        const hi = aoa.slice(0, 10).findIndex(r => r.some(c => SHOP_H.includes(norm(c))));
+        if (hi < 0) return null;
+        const h = aoa[hi].map(norm), pick = keys => { for (const k of keys) { const i = h.indexOf(k); if (i >= 0) return i; } return -1; };
+        const rows = aoa.slice(hi + 1).map(r => ({ sale: cleanName(r[pick(SALE_H)] || ''), shop: cleanName(r[pick(SHOP_H)] || '') }))
+          .filter(r => r.shop && !/^t[oổ]ng/i.test(r.shop));
+        return { name, rows, hasOrig: h.includes('tengoc') || /doichieu|pmh/.test(norm(name)), hasSale: pick(SALE_H) >= 0 };
+      };
+      const sheets = wb.SheetNames.map(read).filter(Boolean);
+      const pmhSheet = sheets.find(x => x.hasOrig);
+      const main = sheets.filter(x => x !== pmhSheet && x.hasSale).sort((a, b) => b.rows.length - a.rows.length)[0];
+      if (!main) throw new Error('Không tìm thấy sheet có cột Sale và Tên shop');
+      const groups = new Map();
+      for (const r of main.rows) { if (!r.sale) continue; if (!groups.has(r.sale)) groups.set(r.sale, []); const g = groups.get(r.sale); if (!g.includes(r.shop)) g.push(r.shop); }
+      S.shopTxt = [...groups].map(([sale, shops]) => `${sale}\n${shops.map((x, i) => `${i + 1}. ${x}`).join('\n')}`).join('\n\n');
+      S.plPending = pmhSheet ? [...new Set(pmhSheet.rows.map(r => r.shop))] : null;
+      toast(`Đã đọc ${main.rows.length} shop của ${groups.size} sale${S.plPending ? ` + ${S.plPending.length} shop PMH` : ''} — kiểm tra rồi bấm Lưu`);
+      pmhShops();
+      $('#sprev').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) { fail(new Error('Không đọc được file: ' + e.message)); }
+  }
+
   function shopPreview() {
     const groups = parseShopText(S.shopTxt), box = $('#sprev');
     if (!groups.length) { box.innerHTML = ''; return; }
@@ -758,7 +798,7 @@
       <div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Sale trong danh sách</th><th>Gán vào tài khoản</th><th class="num">Số shop</th></tr></thead><tbody>
       ${rows.map(r => `<tr><td><b>${esc(r.saleName)}</b></td><td>${r.how === 'none' ? '<span class="pill late">Chưa gán</span>' : r.how === 'new' ? `<span class="pill today">Mới: ${esc(r.un)}</span>` : `${esc(userName(r.un))} <span class="mono small muted">${esc(r.un)}</span>`}</td><td class="num">${r.shops.length}</td></tr>`).join('')}</tbody></table></div>
       ${nNew ? `<div class="alert mid"><div>Tạo <b>${nNew}</b> tài khoản sale mới, mật khẩu <input type="text" id="spw" value="${esc(S.shopPw)}" style="width:120px;min-height:32px"></div></div>` : ''}
-      <div class="row" style="margin-top:12px"><button class="btn primary" id="sgo" ${nNone ? 'disabled' : ''}>${nNone ? `Gán tài khoản cho ${nNone} sale ở trên trước` : `Lưu shop cho ${rows.length} sale`}</button><span class="muted small" id="sprog" style="align-self:center"></span></div>`;
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="sgo" ${nNone ? 'disabled' : ''}>${nNone ? `Gán tài khoản cho ${nNone} sale ở trên trước` : `Lưu shop cho ${rows.length} sale${S.plPending ? ` + ${S.plPending.length} shop PMH` : ''}`}</button><span class="muted small" id="sprog" style="align-self:center"></span></div>`;
     bindMapper(box, shopPreview);
     if ($('#spw')) $('#spw').oninput = e => { S.shopPw = e.target.value; };
     $('#sgo').onclick = async () => {
@@ -771,7 +811,9 @@
           await Api.shopsSet(r.un, r.shops);
         }
         commitAliases(map);
-        S.shopTxt = ''; toast(`Đã lưu shop cho ${rows.length} sale`); pmhAdmin();
+        let pmhMsg = '';
+        if (S.plPending) { $('#sprog').textContent = 'Đang lưu shop áp dụng PMH…'; await Api.pmhShops(S.plPending); pmhMsg = ` + ${S.plPending.length} shop PMH`; S.plPending = null; }
+        S.shopTxt = ''; toast(`Đã lưu shop cho ${rows.length} sale${pmhMsg}`); pmhAdmin();
       } catch (e) { fail(e); $('#sgo').disabled = false; $('#sprog').textContent = ''; }
     };
   }
