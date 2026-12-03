@@ -782,6 +782,25 @@ begin
   return n;
 end $$;
 
+-- Shop áp dụng PMH (rỗng = mọi shop của sale)
+create or replace function public._pmh_shop_ok(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select jsonb_array_length(value::jsonb) = 0 or value::jsonb ? trim(p_name)
+                     from app_settings where key = 'pmh_shops'), true)
+$$;
+create or replace function public.admin_pmh_shops(p_token text, p_list jsonb default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  if p_list is not null then
+    insert into app_settings(key, value) values ('pmh_shops', p_list::text)
+      on conflict (key) do update set value = excluded.value;
+  end if;
+  return coalesce((select value::jsonb from app_settings where key = 'pmh_shops'), '[]'::jsonb);
+end $$;
+grant execute on function public.admin_pmh_shops(text, jsonb) to anon;
+revoke execute on function public._pmh_shop_ok(text) from public, anon, authenticated;
+
 -- Sale: PMH của mình (chưa dùng: tất cả; đã dùng: 60 ngày gần đây) + danh sách shop của mình
 create or replace function public.pmh_my(p_token text) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -794,7 +813,7 @@ begin
                     else _pmh_json(p) end order by p.assign_date desc, p.id) from pmh p
              where p.sale_username = u.username and (not p.used or p.used_at > now() - interval '60 days')), '[]'::jsonb),
     'shops', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'qty', qty) order by ord, id) from mwg_shops
-             where sale_username = u.username), '[]'::jsonb));
+             where sale_username = u.username and _pmh_shop_ok(name)), '[]'::jsonb));
 end $$;
 
 -- Sale điền shop / tích đã dùng (quản lý sửa được mọi phiếu)
@@ -806,9 +825,8 @@ begin
   select * into p from pmh where id = p_id and (sale_username = u.username or u.role = 'admin');
   if p.id is null then raise exception 'Không tìm thấy PMH'; end if;
   if nullif(trim(p_shop), '') is not null and u.role <> 'admin'
-     and exists (select 1 from mwg_shops where sale_username = p.sale_username)
-     and not exists (select 1 from mwg_shops where sale_username = p.sale_username and name = trim(p_shop)) then
-    raise exception 'Shop không nằm trong danh sách shop được phân công';
+     and not exists (select 1 from mwg_shops where sale_username = p.sale_username and name = trim(p_shop) and _pmh_shop_ok(name)) then
+    raise exception 'Shop không nằm trong danh sách shop PMH được phân công cho bạn';
   end if;
   if p_used and nullif(trim(p_shop), '') is null then raise exception 'Chọn shop trước khi tích đã sử dụng'; end if;
   if p_used and not p.used and u.role <> 'admin' and p.assign_date > _vn_today() then
