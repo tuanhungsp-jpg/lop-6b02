@@ -67,6 +67,7 @@
     pmhDelete: (t, ids) => rpc('admin_pmh_delete', { p_token: t, p_ids: ids }),
     pmhMy: t => rpc('pmh_my', { p_token: t }),
     pmhShops: (t, list) => rpc('admin_pmh_shops', { p_token: t, p_list: list || null }),
+    schemaVersion: () => rpc('app_schema_version', {}),
     pmhUpdate: (t, id, shop, used) => rpc('pmh_update', { p_token: t, p_id: id, p_shop: shop || null, p_used: !!used }),
   };
 
@@ -241,6 +242,7 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
+    async schemaVersion() { return '2026-12-03-c'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5;
@@ -311,6 +313,7 @@
     pmhDelete: ids => call('pmhDelete', ids),
     pmhMy: () => call('pmhMy'),
     pmhShops: list => call('pmhShops', list),
+    schemaVersion: () => B.schemaVersion().catch(() => null),
     pmhUpdate: (id, shop, used) => call('pmhUpdate', id, shop, used),
     resetDemo: () => Local.resetDemo(),
   };

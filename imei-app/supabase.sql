@@ -711,6 +711,12 @@ alter table public.mwg_shops add column if not exists channel text not null defa
 alter table public.pmh       add column if not exists channel text not null default 'mwg';
 -- Shop do quản lý gán sẵn khi giao → sale không được đổi
 alter table public.pmh       add column if not exists shop_admin boolean not null default false;
+-- Shop thuộc MWG? (TGD / TGDĐ / ĐMX / TopZone…) — còn lại (CPS, FPT, Viettel…) là OTHER
+create or replace function public._is_mwg_shop(n text) returns boolean
+language sql immutable as $$
+  select coalesce(lower(normalize(trim(n), NFC)) ~ '^(tgd|đmx|dmx|đmm|dmm|topzone)'
+               or lower(normalize(n, NFC)) ~ '(thế giới di động|thegioididong|điện máy xanh|dienmayxanh|topzone)', false)
+$$;
 
 create or replace function public._pmh_json(p public.pmh) returns jsonb language sql immutable as $$
   select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'sale', p.sale_username, 'date', p.assign_date,
@@ -760,7 +766,9 @@ begin
   with src as (
     select distinct on (trim(r->>'code')) trim(r->>'code') code, nullif(trim(r->>'name'), '') nm,
            lower(trim(r->>'sale')) sale, (r->>'date')::date d, nullif(trim(r->>'shop'), '') shop,
-           case when r->>'channel' = 'other' then 'other' else 'mwg' end ch
+           -- có shop → phân luồng theo tên shop; không có shop → theo kênh đang chọn
+           case when nullif(trim(r->>'shop'), '') is not null then (case when _is_mwg_shop(r->>'shop') then 'mwg' else 'other' end)
+                when r->>'channel' = 'other' then 'other' else 'mwg' end ch
       from jsonb_array_elements(p_rows) r
      where coalesce(trim(r->>'code'), '') <> '' and coalesce(trim(r->>'sale'), '') <> ''
   ), up as (
@@ -880,3 +888,28 @@ revoke execute on function public._pmh_json(public.pmh) from public, anon, authe
 grant execute on function public.admin_shops(text), public.admin_shops_set(text, text, jsonb, text), public.admin_pmh_import(text, jsonb, text),
   public.admin_pmh_list(text, date, date), public.admin_pmh_delete(text, bigint[]), public.pmh_my(text),
   public.pmh_update(text, bigint, text, boolean) to anon;
+
+-- =====================================================================
+--  SỬA DỮ LIỆU CŨ (chạy lại nhiều lần vẫn an toàn)
+-- =====================================================================
+-- PMH có shop được gán ngay lúc giao (shop_at ≈ lúc tạo) → khoá shop
+update public.pmh set shop_admin = true
+ where not shop_admin and shop is not null and shop_at is not null and shop_at <= created_at + interval '10 seconds';
+-- Phân luồng theo tên shop
+update public.pmh set channel = 'other' where channel = 'mwg' and shop is not null and not _is_mwg_shop(shop);
+update public.pmh set channel = 'mwg'   where channel = 'other' and shop is not null and _is_mwg_shop(shop);
+update public.mwg_shops s set channel = 'other' where channel = 'mwg' and not _is_mwg_shop(name)
+   and not exists (select 1 from public.mwg_shops x where x.sale_username = s.sale_username and x.name = s.name and x.channel = 'other');
+update public.mwg_shops s set channel = 'mwg' where channel = 'other' and _is_mwg_shop(name)
+   and not exists (select 1 from public.mwg_shops x where x.sale_username = s.sale_username and x.name = s.name and x.channel = 'mwg');
+
+-- =====================================================================
+--  PHIÊN BẢN CƠ SỞ DỮ LIỆU — web so sánh để nhắc chạy lại file này
+-- =====================================================================
+create or replace function public.app_schema_version() returns text
+language sql stable security definer set search_path = public as $$
+  select value from app_settings where key = 'schema_version'
+$$;
+grant execute on function public.app_schema_version() to anon;
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-c')
+on conflict (key) do update set value = excluded.value;

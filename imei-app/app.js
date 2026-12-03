@@ -255,7 +255,20 @@
     if ($('#zgo')) $('#zgo').onclick = zaloModal;
   }
 
-  function enter() { shell(); load(); }
+  /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
+  const SCHEMA = '2026-12-03-c';
+  async function checkSchema() {
+    if (!S.user || S.user.role !== 'admin') return;
+    const v = await Api.schemaVersion();
+    if (v === SCHEMA || $('#schemaWarn')) return;
+    const el = document.createElement('div');
+    el.id = 'schemaWarn'; el.className = 'schema-warn';
+    el.innerHTML = `⚠️ <b>Cơ sở dữ liệu chưa cập nhật bản mới</b> — một số chức năng sẽ chạy sai. Chạy lại <b>supabase.sql</b> trong Supabase SQL Editor:
+      <a href="https://github.com/tuanhungsp-jpg/lop-6b02/blob/main/imei-app/supabase.sql" target="_blank" rel="noopener">mở file</a> → Copy raw file → Ctrl+A → Ctrl+V → Run, rồi bấm Ctrl+F5.
+      <span class="small">(bản hiện tại: ${esc(v || 'cũ')} · cần: ${SCHEMA})</span>`;
+    const top = $('.top'); if (top) top.after(el);
+  }
+  function enter() { shell(); load(); checkSchema(); }
   function load() {
     if (S.mod === 'mwg') return renderMWG();
     return S.user.role === 'admin' ? loadAdmin() : loadSale();
