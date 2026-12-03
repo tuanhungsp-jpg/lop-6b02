@@ -361,17 +361,18 @@
     U.hi = hi; U.headers = aoa[hi].map((h, j) => String(h).trim() || `Cột ${j + 1}`);
     U.rows = aoa.slice(hi + 1).filter(r => filled(r));
     // Cột sale: ưu tiên cột có nhiều giá trị khớp tài khoản sale nhất, sau đó theo tên cột
-    const score = U.headers.map((_, j) => U.rows.reduce((n, r) => n + (matchSale(r[j]) ? 1 : 0), 0));
+    const score = U.headers.map((_, j) => U.rows.reduce((n, r) => n + (matchSale(r[j]) || aliasAll()[norm(r[j])] ? 1 : 0), 0));
     let sc = score.indexOf(Math.max(...score));
     if (!score[sc]) sc = U.headers.findIndex(h => SALE_HEAD.includes(norm(h)));
     U.saleCol = sc;
   }
   function mwgPreview(K) {
     const U = S.mwgUp, box = $('#mup'); if (!box) return;
-    const matched = new Map(), unmatched = new Map();
+    const matched = new Map(), unmatched = new Map(), map = new Map();
     for (const r of U.rows) {
-      const raw = U.saleCol >= 0 ? String(r[U.saleCol]).trim() : '', un = matchSale(raw);
-      if (un) matched.set(un, (matched.get(un) || 0) + 1); else unmatched.set(raw || '(trống)', (unmatched.get(raw || '(trống)') || 0) + 1);
+      const raw = U.saleCol >= 0 ? String(r[U.saleCol]).trim() : '', res = resolveSale(raw);
+      if (raw) addMap(map, raw, res);
+      if (res.un && res.how !== 'new') matched.set(res.un, (matched.get(res.un) || 0) + 1); else unmatched.set(raw || '(trống)', (unmatched.get(raw || '(trống)') || 0) + 1);
     }
     const nOk = [...matched.values()].reduce((a, b) => a + b, 0), nBad = U.rows.length - nOk;
     box.innerHTML = `<div class="card"><h3>Kiểm tra — <span class="muted">${esc(U.file)}</span></h3>
@@ -387,8 +388,7 @@
         <div class="stat next"><b>${U.headers.length}</b><span>Cột</span></div>
       </div>
       ${matched.size ? `<p class="small" style="margin-bottom:4px">Chia cho:</p><div class="chips">${[...matched].map(([u, n]) => `<span class="chip">${esc(userName(u))} · ${n}</span>`).join('')}</div>` : ''}
-      ${unmatched.size ? `<div class="alert mid"><div><b>Không khớp tài khoản sale:</b> ${[...unmatched].slice(0, 12).map(([v, n]) => `${esc(v)} (${n})`).join(', ')}${unmatched.size > 12 ? '…' : ''}
-        <br><span class="small">Kiểm tra lại cột sale, hoặc tạo tài khoản / sửa họ tên sale ở Chấm IMEI → Tài khoản cho khớp với file.</span></div></div>` : ''}
+      ${mapperHtml(map, false)}
       <div class="tbl-wrap" style="margin-top:10px"><table><thead><tr>${U.headers.map((h, i) => `<th${i === U.saleCol ? ' style="color:var(--brand)"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>
         ${U.rows.slice(0, 8).map(r => `<tr>${U.headers.map((_, i) => `<td>${esc(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       ${U.rows.length > 8 ? `<p class="muted small">… và ${U.rows.length - 8} dòng nữa</p>` : ''}
@@ -396,10 +396,12 @@
     if ($('#msh')) $('#msh').onchange = e => { mwgSetSheet(+e.target.value); mwgPreview(K); };
     $('#msc').onchange = e => { U.saleCol = +e.target.value; mwgPreview(K); };
     $('#mname').oninput = e => { U.name = e.target.value; };
+    bindMapper(box, () => mwgPreview(K));
     $('#mcancel').onclick = () => { S.mwgUp = null; box.innerHTML = ''; };
     $('#mgo').onclick = async () => {
       const btn = $('#mgo'); btn.disabled = true;
-      const rows = U.rows.map(r => ({ sale: matchSale(String(r[U.saleCol]).trim()), data: U.headers.map((_, i) => r[i] == null ? '' : String(r[i])) })).filter(r => r.sale);
+      const rows = U.rows.map(r => { const x = resolveSale(r[U.saleCol]); return { sale: x.how === 'new' ? null : x.un, data: U.headers.map((_, i) => r[i] == null ? '' : String(r[i])) }; }).filter(r => r.sale);
+      commitAliases(map);
       let id = null;
       try {
         for (let i = 0; i < rows.length; i += 500) {
@@ -598,7 +600,7 @@
     return cols;
   }
   function computeGiao() {
-    const G = S.giao, c = giaoData(), out = [], errors = [], warn = [], seen = new Set(), newSales = new Map(); let dup = 0;
+    const G = S.giao, c = giaoData(), out = [], errors = [], warn = [], seen = new Set(), newSales = new Map(), map = new Map(); let dup = 0, unmapped = 0;
     const n = c.code.length, defSale = S.users.find(u => u.username === G.defSale);
     for (const [k, label] of GCOLS.slice(1)) if (c[k].length > n) warn.push(`Cột ${label} có ${c[k].length} dòng, nhiều hơn cột Mã PMH (${n}) — kiểm tra lệch dòng.`);
     for (let i = 0; i < n; i++) {
@@ -606,14 +608,18 @@
       if (!code) continue;
       if (seen.has(code)) { dup++; continue; } seen.add(code);
       const rawSale = String(c.sale[i] || '').trim(); let sale, saleName;
-      if (rawSale) { sale = matchSale(rawSale); if (sale) saleName = userName(sale); else { sale = slug(rawSale); saleName = rawSale; if (sale) newSales.set(sale, rawSale); } }
-      else if (defSale) { sale = defSale.username; saleName = userName(sale); }
+      if (rawSale) {
+        const res = resolveSale(rawSale); addMap(map, rawSale, res);
+        if (res.how === 'none') { unmapped++; continue; }
+        sale = res.un; saleName = res.how === 'new' ? rawSale : userName(sale);
+        if (res.how === 'new') newSales.set(sale, rawSale);
+      } else if (defSale) { sale = defSale.username; saleName = userName(sale); }
       if (!sale) { errors.push(`Dòng ${i + 1}: chưa có Sale (PMH ${code})`); continue; }
       const rawD = String(c.date[i] || '').trim(), date = rawD ? parseDate(rawD) : G.defDate;
       if (!date) { errors.push(`Dòng ${i + 1}: ngày giao không đọc được “${rawD}”`); continue; }
       out.push({ code, name: String(c.name[i] || '').trim(), sale, sale_name: saleName, date });
     }
-    return { out, errors, warn, dup, newSales, counts: Object.fromEntries(GCOLS.map(([k]) => [k, c[k].length])) };
+    return { out, errors, warn, dup, newSales, map, unmapped, counts: Object.fromEntries(GCOLS.map(([k]) => [k, c[k].length])) };
   }
   function pmhGiao() {
     if (!S.giao) S.giao = freshGiao();
@@ -639,17 +645,16 @@
         <div class="stat today"><b>${r.dup}</b><span>Trùng (bỏ qua)</span></div><div class="stat late"><b>${r.errors.length}</b><span>Dòng lỗi</span></div></div>
       ${r.warn.map(w => `<div class="alert mid">${esc(w)}</div>`).join('')}
       ${r.errors.length ? `<div class="alert bad">${r.errors.slice(0, 5).map(esc).join('<br>')}${r.errors.length > 5 ? '<br>…' : ''}</div>` : ''}
-      ${nNew ? `<div class="alert mid"><div><b>${nNew} sale chưa có tài khoản:</b> ${[...r.newSales].map(([u, nm]) => `${esc(nm)} → <span class="mono">${esc(u)}</span>`).join(', ')}
-        <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" class="chk" id="gcu" ${G.createUsers ? 'checked' : ''}> Tự tạo tài khoản, mật khẩu
-        <input type="text" id="gpw" value="${esc(G.pw)}" style="width:120px;min-height:32px"></label></div></div>` : ''}
+      ${mapperHtml(r.map, true)}
+      ${nNew ? `<div class="alert mid"><div>Tạo <b>${nNew}</b> tài khoản sale mới, mật khẩu <input type="text" id="gpw" value="${esc(G.pw)}" style="width:120px;min-height:32px"></div></div>` : ''}
       ${r.out.length ? `<div class="tbl-wrap"><table><thead><tr><th>STT</th><th>Mã PMH</th><th>Tên PMH</th><th>Sale</th><th>Ngày giao</th></tr></thead><tbody>
         ${r.out.slice(0, 10).map((x, i) => `<tr><td class="muted">${i + 1}</td><td class="mono">${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(x.sale_name)}</td><td>${fmtDate(x.date)}</td></tr>`).join('')}</tbody></table></div>
         ${r.out.length > 10 ? `<p class="muted small">… và ${r.out.length - 10} PMH nữa</p>` : ''}` : '<p class="muted">Dán mã PMH vào ô ở bước 1 để xem trước.</p>'}
-      <div class="row" style="margin-top:12px"><button class="btn primary" id="ggo" ${r.out.length && (!nNew || G.createUsers) ? '' : 'disabled'}>Giao ${r.out.length} PMH cho ${nSale} sale</button>
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="ggo" ${r.out.length && !r.unmapped ? '' : 'disabled'}>${r.unmapped ? `Gán tài khoản cho ${r.unmapped} dòng ở trên trước` : `Giao ${r.out.length} PMH cho ${nSale} sale`}</button>
         <button class="btn" id="gclr">Xoá dữ liệu dán</button><span class="muted small" id="gprog" style="align-self:center"></span></div>
       <p class="muted small">Mã PMH đã có sẽ được cập nhật tên / sale / ngày giao, giữ nguyên shop và trạng thái đã dùng.</p>`;
-    if ($('#gcu')) $('#gcu').onchange = e => { G.createUsers = e.target.checked; giaoPreview(); };
     if ($('#gpw')) $('#gpw').oninput = e => { G.pw = e.target.value; };
+    bindMapper($('#gprev'), giaoPreview);
     $('#gclr').onclick = () => { S.giao = Object.assign(freshGiao(), { defSale: G.defSale, defDate: G.defDate }); pmhGiao(); };
     $('#ggo').onclick = async () => {
       if (nNew && (G.pw || '').length < 6) return toast('Mật khẩu cho sale mới tối thiểu 6 ký tự', { error: true });
@@ -660,6 +665,7 @@
           const x = await Api.pmhImport(r.out.slice(i, i + 1000), nNew ? G.pw : null);
           tot.inserted += x.inserted; tot.updated += x.updated; tot.users_created += x.users_created;
         }
+        commitAliases(r.map);
         S.giao = Object.assign(freshGiao(), { defSale: G.defSale, defDate: G.defDate });
         S.pf = Object.assign(S.pf || { sale: '', st: '', q: '' }, { month: ym(r.out[0].date) }); S.pmhTab = 'ds';
         modal(`<h3>Đã giao PMH</h3><p>Thêm mới <b>${tot.inserted}</b>, cập nhật <b>${tot.updated}</b> PMH.${tot.users_created ? `<br>Tạo <b>${tot.users_created}</b> tài khoản sale, mật khẩu <b class="mono">${esc(G.pw)}</b>.` : ''}</p>
@@ -714,15 +720,16 @@
   function shopPreview() {
     const groups = parseShopText(S.shopTxt), box = $('#sprev');
     if (!groups.length) { box.innerHTML = ''; return; }
-    S.shopCreate = S.shopCreate !== false; S.shopPw = S.shopPw || '123456';
-    const rows = groups.map(g => { const un = matchSale(g.saleName); return Object.assign(g, { un: un || slug(g.saleName), isNew: !un }); });
-    const nNew = rows.filter(r => r.isNew).length;
-    box.innerHTML = `<div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Sale</th><th>Tài khoản</th><th class="num">Số shop</th></tr></thead><tbody>
-      ${rows.map(r => `<tr><td><b>${esc(r.saleName)}</b></td><td>${r.isNew ? `<span class="pill today">Mới: ${esc(r.un)}</span>` : `<span class="mono">${esc(r.un)}</span>`}</td><td class="num">${r.shops.length}</td></tr>`).join('')}</tbody></table></div>
-      ${nNew ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" class="chk" id="scu" ${S.shopCreate ? 'checked' : ''}> Tạo ${nNew} tài khoản sale mới, mật khẩu
-        <input type="text" id="spw" value="${esc(S.shopPw)}" style="width:120px;min-height:32px"></label>` : ''}
-      <div class="row" style="margin-top:12px"><button class="btn primary" id="sgo" ${nNew && !S.shopCreate ? 'disabled' : ''}>Lưu shop cho ${rows.length} sale</button><span class="muted small" id="sprog" style="align-self:center"></span></div>`;
-    if ($('#scu')) $('#scu').onchange = e => { S.shopCreate = e.target.checked; shopPreview(); };
+    S.shopPw = S.shopPw || '123456';
+    const map = new Map();
+    const rows = groups.map(g => { const res = resolveSale(g.saleName); addMap(map, g.saleName, res); return Object.assign(g, res); });
+    const nNew = rows.filter(r => r.how === 'new').length, nNone = rows.filter(r => r.how === 'none').length;
+    box.innerHTML = `${mapperHtml(map, true)}
+      <div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Sale trong danh sách</th><th>Gán vào tài khoản</th><th class="num">Số shop</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><b>${esc(r.saleName)}</b></td><td>${r.how === 'none' ? '<span class="pill late">Chưa gán</span>' : r.how === 'new' ? `<span class="pill today">Mới: ${esc(r.un)}</span>` : `${esc(userName(r.un))} <span class="mono small muted">${esc(r.un)}</span>`}</td><td class="num">${r.shops.length}</td></tr>`).join('')}</tbody></table></div>
+      ${nNew ? `<div class="alert mid"><div>Tạo <b>${nNew}</b> tài khoản sale mới, mật khẩu <input type="text" id="spw" value="${esc(S.shopPw)}" style="width:120px;min-height:32px"></div></div>` : ''}
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="sgo" ${nNone ? 'disabled' : ''}>${nNone ? `Gán tài khoản cho ${nNone} sale ở trên trước` : `Lưu shop cho ${rows.length} sale`}</button><span class="muted small" id="sprog" style="align-self:center"></span></div>`;
+    bindMapper(box, shopPreview);
     if ($('#spw')) $('#spw').oninput = e => { S.shopPw = e.target.value; };
     $('#sgo').onclick = async () => {
       if (nNew && (S.shopPw || '').length < 6) return toast('Mật khẩu tối thiểu 6 ký tự', { error: true });
@@ -730,9 +737,10 @@
       try {
         for (const r of rows) {
           $('#sprog').textContent = `Đang lưu ${r.saleName}…`;
-          if (r.isNew) await Api.saveUser({ username: r.un, full_name: r.saleName, role: 'sale', password: S.shopPw, active: true });
+          if (r.how === 'new') { await Api.saveUser({ username: r.un, full_name: r.saleName, role: 'sale', password: S.shopPw, active: true }); aliasSet(r.saleName, ''); }
           await Api.shopsSet(r.un, r.shops);
         }
+        commitAliases(map);
         S.shopTxt = ''; toast(`Đã lưu shop cho ${rows.length} sale`); pmhAdmin();
       } catch (e) { fail(e); $('#sgo').disabled = false; $('#sprog').textContent = ''; }
     };
@@ -1170,6 +1178,54 @@
     const u = S.users.find(x => norm(x.username) === n || norm(x.full_name) === n);
     return u ? u.username : null;
   }
+  /* Gán tên sale trong file → tài khoản có sẵn: khớp đúng → đã nhớ → gợi ý gần đúng */
+  const words = v => String(v == null ? '' : v).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const aliasAll = () => { if (!S.alias) { try { S.alias = JSON.parse(ls.get('sale_alias') || '{}'); } catch (e) { S.alias = {}; } } return S.alias; };
+  function aliasSet(raw, un) { const a = aliasAll(), k = norm(raw); if (!k) return; if (un) a[k] = un; else delete a[k]; ls.set('sale_alias', JSON.stringify(a)); }
+  function suggestSale(raw) {
+    const w = words(raw); if (!w.length) return null;
+    const last = w[w.length - 1];
+    let best = null, bestScore = 0, tie = false;
+    for (const u of S.users.filter(x => x.role === 'sale' && x.active)) {
+      const uw = words(u.full_name).concat(words(u.username));
+      const common = w.filter(x => uw.includes(x)).length;
+      const lastHit = words(u.full_name).slice(-1)[0] === last || uw.includes(last);
+      const score = (lastHit ? 2 : 0) + common;
+      if (score > bestScore) { best = u.username; bestScore = score; tie = false; } else if (score === bestScore && score) tie = true;
+    }
+    return bestScore >= 2 && !tie ? best : null;
+  }
+  // how: exact | alias | suggest | new | none
+  function resolveSale(raw, allowSuggest = true) {
+    raw = String(raw == null ? '' : raw).trim(); if (!raw) return { un: null, how: 'none' };
+    const ex = matchSale(raw); if (ex) return { un: ex, how: 'exact' };
+    const al = aliasAll()[norm(raw)];
+    if (al === '__new__') return { un: slug(raw), how: 'new' };
+    if (al && S.users.some(u => u.username === al)) return { un: al, how: 'alias' };
+    const sg = allowSuggest ? suggestSale(raw) : null;
+    return sg ? { un: sg, how: 'suggest' } : { un: null, how: 'none' };
+  }
+  // Bảng gán tên → tài khoản (chỉ hiện tên không khớp tuyệt đối)
+  function mapperHtml(map, allowNew) {
+    const list = [...map.values()].filter(m => m.how !== 'exact'); if (!list.length) return '';
+    const sales = S.users.filter(u => u.role === 'sale' && u.active).sort((a, b) => (a.full_name || a.username).localeCompare(b.full_name || b.username));
+    const need = list.filter(m => m.how === 'none').length;
+    return `<div class="card" style="margin-top:12px;border-color:${need ? 'var(--warn)' : 'var(--line)'}"><h3 style="margin-bottom:4px">Gán tên sale → tài khoản có sẵn</h3>
+      <p class="muted small" style="margin-top:0">Tên trong dữ liệu khác họ tên tài khoản. Chọn đúng tài khoản sale — app sẽ ghi nhớ cho lần sau.${need ? ` <b style="color:var(--warn)">Còn ${need} tên chưa gán.</b>` : ''}</p>
+      <div class="tbl-wrap"><table><thead><tr><th>Tên trong dữ liệu</th><th>Tài khoản</th><th></th></tr></thead><tbody>
+      ${list.map(m => `<tr><td><b>${esc(m.raw)}</b>${m.count > 1 ? ` <span class="muted small">(${m.count} dòng)</span>` : ''}</td>
+        <td style="min-width:240px"><select data-alias="${esc(m.raw)}">
+          <option value="">— Chọn tài khoản —</option>
+          ${sales.map(u => `<option value="${esc(u.username)}" ${m.un === u.username && m.how !== 'new' ? 'selected' : ''}>${esc(u.full_name || u.username)} (${esc(u.username)})</option>`).join('')}
+          ${allowNew ? `<option value="__new__" ${m.how === 'new' ? 'selected' : ''}>+ Tạo tài khoản mới: ${esc(slug(m.raw))}</option>` : ''}
+        </select></td>
+        <td>${m.how === 'suggest' ? '<span class="pill next">Gợi ý</span>' : m.how === 'alias' ? '<span class="pill done">Đã nhớ</span>' : m.how === 'new' ? '<span class="pill today">Tạo mới</span>' : '<span class="pill late">Chưa gán</span>'}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  }
+  function bindMapper(box, rerender) { $$('[data-alias]', box).forEach(sel => sel.onchange = () => { aliasSet(sel.dataset.alias, sel.value); rerender(); }); }
+  // Khi lưu thành công: ghi nhớ cả các gợi ý đã dùng
+  function commitAliases(map) { for (const m of map.values()) if (m.how === 'suggest') aliasSet(m.raw, m.un); }
+  function addMap(map, raw, res) { const k = String(raw).trim(); const m = map.get(k) || Object.assign({ raw: k, count: 0 }, res); m.count++; map.set(k, m); }
   function computePaste() {
     const P = S.paste, c = pasteData(), out = [], errors = [], seen = new Set(), warn = [], newSales = new Map();
     let dup = 0, odd = 0, badAct = 0;
