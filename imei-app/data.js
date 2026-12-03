@@ -69,6 +69,7 @@
     pmhShops: (t, list) => rpc('admin_pmh_shops', { p_token: t, p_list: list || null }),
     schemaVersion: () => rpc('app_schema_version', {}),
     pmhUpdate: (t, id, shop, used) => rpc('pmh_update', { p_token: t, p_id: id, p_shop: shop || null, p_used: !!used }),
+    pmhPg: (t, id, sent) => rpc('pmh_pg', { p_token: t, p_id: id, p_sent: !!sent }),
   };
 
   /* ---------------- Dùng thử (localStorage) ---------------- */
@@ -242,13 +243,20 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-03-c'; },
+    async schemaVersion() { return '2026-12-03-d'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5;
       const td = today(), mask = p => p.date > td ? Object.assign(p, { locked: true, code: p.code.slice(0, -4) + '****' }) : p;
       return delay(clone({ pmh: clone((d.pmh || []).filter(p => p.sale === u.username && (!p.used || new Date(p.used_at) > lim)).sort((a, b) => b.date.localeCompare(a.date) || a.id - b.id)).map(mask),
         shops: (d.shops || []).filter(s => s.sale === u.username && ((s.channel || 'mwg') === 'other' || pmhOk(d, s.name))).map(s => ({ name: s.name, qty: s.qty, channel: s.channel || 'mwg' })) }));
+    },
+    async pmhPg(t, id, sent) {
+      const u = auth(t), d = load(), p = (d.pmh || []).find(x => x.id === id && (x.sale === u.username || u.role === 'admin'));
+      if (!p) throw new Error('Không tìm thấy PMH');
+      if (sent && u.role !== 'admin' && p.date > today()) throw new Error('Chưa đến ngày giao PMH');
+      p.pg_sent = !!sent; p.pg_at = sent ? (p.pg_at || new Date().toISOString()) : null; save();
+      return delay({ id: p.id, pg_sent: p.pg_sent, pg_at: p.pg_at });
     },
     async pmhUpdate(t, id, shop, used) {
       const u = auth(t), d = load(), p = (d.pmh || []).find(x => x.id === id && (x.sale === u.username || u.role === 'admin'));
@@ -315,6 +323,7 @@
     pmhShops: list => call('pmhShops', list),
     schemaVersion: () => B.schemaVersion().catch(() => null),
     pmhUpdate: (id, shop, used) => call('pmhUpdate', id, shop, used),
+    pmhPg: (id, sent) => call('pmhPg', id, sent),
     resetDemo: () => Local.resetDemo(),
   };
 })();

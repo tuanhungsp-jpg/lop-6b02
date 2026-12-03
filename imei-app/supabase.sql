@@ -711,6 +711,9 @@ alter table public.mwg_shops add column if not exists channel text not null defa
 alter table public.pmh       add column if not exists channel text not null default 'mwg';
 -- Shop do quản lý gán sẵn khi giao → sale không được đổi
 alter table public.pmh       add column if not exists shop_admin boolean not null default false;
+-- Sale đã gửi mã PMH cho PG
+alter table public.pmh       add column if not exists pg_sent boolean not null default false;
+alter table public.pmh       add column if not exists pg_at   timestamptz;
 -- Shop thuộc MWG? (TGD / TGDĐ / ĐMX / TopZone…) — còn lại (CPS, FPT, Viettel…) là OTHER
 create or replace function public._is_mwg_shop(n text) returns boolean
 language sql immutable as $$
@@ -720,7 +723,7 @@ $$;
 
 create or replace function public._pmh_json(p public.pmh) returns jsonb language sql immutable as $$
   select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'sale', p.sale_username, 'date', p.assign_date,
-    'shop', p.shop, 'shop_at', p.shop_at, 'used', p.used, 'used_at', p.used_at, 'used_by', p.used_by, 'channel', p.channel, 'shop_admin', p.shop_admin)
+    'shop', p.shop, 'shop_at', p.shop_at, 'used', p.used, 'used_at', p.used_at, 'used_by', p.used_by, 'channel', p.channel, 'shop_admin', p.shop_admin, 'pg_sent', p.pg_sent, 'pg_at', p.pg_at)
 $$;
 
 -- Danh sách shop: quản lý xem tất cả
@@ -889,6 +892,22 @@ grant execute on function public.admin_shops(text), public.admin_shops_set(text,
   public.admin_pmh_list(text, date, date), public.admin_pmh_delete(text, bigint[]), public.pmh_my(text),
   public.pmh_update(text, bigint, text, boolean) to anon;
 
+-- Sale xác nhận đã gửi mã PMH cho PG (sau khi bấm Sao chép)
+create or replace function public.pmh_pg(p_token text, p_id bigint, p_sent boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users; p public.pmh;
+begin
+  u := _auth(p_token);
+  select * into p from pmh where id = p_id and (sale_username = u.username or u.role = 'admin');
+  if p.id is null then raise exception 'Không tìm thấy PMH'; end if;
+  if p_sent and u.role <> 'admin' and p.assign_date > _vn_today() then
+    raise exception 'Chưa đến ngày giao PMH';
+  end if;
+  update pmh set pg_sent = p_sent, pg_at = case when p_sent then coalesce(pg_at, now()) end where id = p_id returning * into p;
+  return jsonb_build_object('id', p.id, 'pg_sent', p.pg_sent, 'pg_at', p.pg_at);
+end $$;
+grant execute on function public.pmh_pg(text, bigint, boolean) to anon;
+
 -- =====================================================================
 --  SỬA DỮ LIỆU CŨ (chạy lại nhiều lần vẫn an toàn)
 -- =====================================================================
@@ -911,5 +930,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-c')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-d')
 on conflict (key) do update set value = excluded.value;

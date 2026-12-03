@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-03-c';
+  const SCHEMA = '2026-12-03-d';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -549,17 +549,40 @@
       h += `<section class="day"><div class="day-h"><h2>Giao ${wd(d)}, ${fmtDate(d)}</h2>${fut ? `<span class="pill next">Sắp giao · ${rel(d)}</span>` : ''}<span class="muted small">${items.filter(p => p.used).length}/${items.length} đã dùng</span></div><div class="shop">`;
       for (const p of items) h += `<div class="item pmh${p.used ? ' is-done' : ''}" data-id="${p.id}">
           <div class="info"><div class="mono">${esc(p.code)}</div><div class="muted small">${esc(p.name || '')}${p.used ? ` · Đã dùng ${fmtTime(p.used_at)}` : ''}</div>
+            ${p.pg_sent ? `<div class="pg-note"><span class="pill done">📤 Đã giao PG ${fmtTime(p.pg_at)}</span> <button type="button" class="btn sm ghost" data-pgundo="${p.id}" title="Bỏ ghi chú đã giao PG">Bỏ</button></div>` : ''}
             <div class="pmh-shop">${p.shop_admin ? `<div class="locked-shop">🔒 <b>${esc(p.shop)}</b> <span class="small muted">· quản lý đã gán</span></div>`
               : `<select data-shop="${p.id}" aria-label="Shop sử dụng PMH ${esc(p.code)}" ${shops.length ? '' : 'disabled'}>${opts(p)}</select>`}</div></div>
           ${p.locked ? `<span class="small muted pmh-used">🔒 Hiện đủ mã ngày ${fmtDate(p.date).slice(0, 5)}</span>`
             : `<label class="pmh-used"><input type="checkbox" class="chk" data-used="${p.id}" ${p.used ? 'checked' : ''}><span class="small">Đã sử dụng</span></label>
-          <button type="button" class="btn sm ghost" data-copy="${esc(p.code)}">Sao chép</button>`}</div>`;
+          <button type="button" class="btn sm ${p.pg_sent ? 'ghost' : ''}" data-copy="${esc(p.code)}" data-pid="${p.id}">Sao chép</button>`}</div>`;
       h += '</div></section>';
     }
     $('#plist').innerHTML = h;
-    $$('#plist [data-copy]').forEach(b => b.onclick = () => copy(b.dataset.copy));
+    $$('#plist [data-copy]').forEach(b => b.onclick = () => pmhCopy(+b.dataset.pid));
+    $$('#plist [data-pgundo]').forEach(b => b.onclick = async () => {
+      const p = S.pmhMine.pmh.find(x => x.id === +b.dataset.pgundo);
+      if (!await confirmBox('Bỏ ghi chú đã giao PG?', `PMH ${p.code} sẽ trở về chưa giao PG.`, 'Bỏ ghi chú')) return;
+      try { Object.assign(p, await Api.pmhPg(p.id, false)); toast(`Đã bỏ ghi chú giao PG cho ${p.code}`); } catch (e) { fail(e); }
+      pmhSaleList();
+    });
     $$('#plist [data-shop]').forEach(el => el.onchange = () => pmhSave(+el.dataset.shop, el.value, null));
     $$('#plist [data-used]').forEach(el => el.onchange = () => pmhSave(+el.dataset.used, null, el.checked));
+  }
+  /* Sao chép mã → hỏi đã gửi cho PG chưa */
+  async function pmhCopy(id) {
+    const p = S.pmhMine.pmh.find(x => x.id === id); if (!p) return;
+    await copy(p.code);
+    if (p.pg_sent) return;
+    modal(`<h3>Đã gửi mã cho PG?</h3><p>Mã <b class="mono">${esc(p.code)}</b> đã được sao chép.</p>
+      <p class="muted small">Bấm <b>Đã gửi PG</b> để ghi chú phiếu này đã giao cho PG. Chưa gửi thì bấm <b>Bỏ qua</b>.</p>
+      <div class="acts"><button class="btn" data-x>Bỏ qua</button><button class="btn primary" data-ok>📤 Đã gửi PG</button></div>`, (m, close) => {
+      m.querySelector('[data-x]').onclick = close;
+      m.querySelector('[data-ok]').onclick = async () => {
+        close();
+        try { Object.assign(p, await Api.pmhPg(id, true)); toast(`PMH ${p.code}: đã giao PG`); } catch (e) { fail(e); }
+        pmhSaleList();
+      };
+    });
   }
   async function pmhSave(id, shop, used) {
     const p = S.pmhMine.pmh.find(x => x.id === id);
@@ -601,8 +624,8 @@
       $$('[data-pm]').forEach(b => b.onclick = () => { S.pf.month = shiftMonth(S.pf.month, +b.dataset.pm); pmhListAdmin(); });
       $('#pgoGiao').onclick = () => { S.pmhTab = 'giao'; pmhAdmin(); }; return; }
     for (const p of L) {
-      if (!bySale.has(p.sale)) bySale.set(p.sale, { n: 0, shop: 0, used: 0 });
-      const a = bySale.get(p.sale); a.n++; if (p.shop) a.shop++; if (p.used) a.used++;
+      if (!bySale.has(p.sale)) bySale.set(p.sale, { n: 0, shop: 0, used: 0, pg: 0 });
+      const a = bySale.get(p.sale); a.n++; if (p.shop) a.shop++; if (p.used) a.used++; if (p.pg_sent) a.pg++;
       if (p.shop) { const k = p.sale + '|' + p.shop; if (!byShop.has(k)) byShop.set(k, { sale: p.sale, shop: p.shop, n: 0, used: 0 }); const b = byShop.get(k); b.n++; if (p.used) b.used++; }
     }
     const tot = { n: L.length, shop: L.filter(p => p.shop).length, used: L.filter(p => p.used).length };
@@ -614,14 +637,14 @@
         <div class="stat next"><b>${tot.shop}</b><span>Đã điền shop</span></div>
         <div class="stat today"><b>${tot.n - tot.used}</b><span>Chưa sử dụng</span></div>
         <div class="stat done"><b>${tot.used}</b><span>Đã sử dụng (${pct(tot.used, tot.n)}%)</span></div></div>
-      ${bySale.size ? `<div class="card"><h3>Theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th><th class="num">Giao</th><th class="num">Đã điền shop</th><th class="num">Chưa điền shop</th><th class="num">Đã dùng</th><th>Tỉ lệ dùng</th><th class="num">Shop chọn được</th></tr></thead><tbody>
-        ${[...bySale].map(([s, a]) => `<tr class="click" data-ps="${esc(s)}"><td><b>${esc(userName(s))}</b> <span class="muted small">${esc(s)}</span></td><td class="num">${a.n}</td><td class="num">${a.shop}</td><td class="num">${a.n - a.shop || ''}</td><td class="num">${a.used}</td><td>${progHtml(a.used, a.n)}</td><td class="num">${(n => n ? n : '<span class="pill late">0 — chưa phân shop</span>')((S.shopList || []).filter(x => x.sale === s && chShopOk(x, S.pmhCh)).length)}</td></tr>`).join('')}</tbody></table></div>
+      ${bySale.size ? `<div class="card"><h3>Theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th><th class="num">Giao</th><th class="num">Đã điền shop</th><th class="num">Chưa điền shop</th><th class="num">Giao PG</th><th class="num">Đã dùng</th><th>Tỉ lệ dùng</th><th class="num">Shop chọn được</th></tr></thead><tbody>
+        ${[...bySale].map(([s, a]) => `<tr class="click" data-ps="${esc(s)}"><td><b>${esc(userName(s))}</b> <span class="muted small">${esc(s)}</span></td><td class="num">${a.n}</td><td class="num">${a.shop}</td><td class="num">${a.n - a.shop || ''}</td><td class="num">${a.pg}</td><td class="num">${a.used}</td><td>${progHtml(a.used, a.n)}</td><td class="num">${(n => n ? n : '<span class="pill late">0 — chưa phân shop</span>')((S.shopList || []).filter(x => x.sale === s && chShopOk(x, S.pmhCh)).length)}</td></tr>`).join('')}</tbody></table></div>
         ${[...bySale].some(([s]) => !(S.shopList || []).some(x => x.sale === s && chShopOk(x, S.pmhCh))) ? `<div class="alert bad"><span>⚠️</span><div><b>Có sale được giao PMH nhưng không có shop nào để chọn.</b> Vào tab <b>Shop theo sale</b>: kiểm tra shop đã lưu đúng <b>tài khoản</b> này (xem tên đăng nhập bên cạnh tên sale), và shop có nằm trong danh sách <b>Shop áp dụng PMH</b>.</div></div>` : ''}</div>` : ''}
       ${byShop.size ? `<details class="card"><summary style="cursor:pointer"><b>Theo Shop (${byShop.size} shop)</b></summary><div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Shop</th><th>Sale</th><th class="num">PMH gán</th><th class="num">Đã dùng</th></tr></thead><tbody>
         ${[...byShop.values()].sort((a, b) => b.used - a.used || b.n - a.n).map(b => `<tr><td>${esc(b.shop)}</td><td>${esc(userName(b.sale))}</td><td class="num">${b.n}</td><td class="num">${b.used}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
       <div class="card"><div class="row">
           <div><label class="f">Sale</label><select id="pfs"><option value="">Tất cả sale</option>${sales.map(s => `<option value="${esc(s)}" ${S.pf.sale === s ? 'selected' : ''}>${esc(userName(s))}</option>`).join('')}</select></div>
-          <div><label class="f">Trạng thái</label><select id="pfst">${[['', 'Tất cả'], ['noshop', 'Chưa điền shop'], ['unused', 'Chưa sử dụng'], ['used', 'Đã sử dụng']].map(([v, t]) => `<option value="${v}" ${S.pf.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div><label class="f">Trạng thái</label><select id="pfst">${[['', 'Tất cả'], ['noshop', 'Chưa điền shop'], ['nopg', 'Chưa giao PG'], ['pg', 'Đã giao PG'], ['unused', 'Chưa sử dụng'], ['used', 'Đã sử dụng']].map(([v, t]) => `<option value="${v}" ${S.pf.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
           <div><label class="f">Tìm kiếm</label><input type="search" id="pfq" placeholder="Mã PMH, tên, shop" value="${esc(S.pf.q)}"></div></div>
         <div class="row" style="margin-top:12px"><button class="btn danger" id="pdel">Xoá PMH đã chọn</button><button class="btn primary" id="pexp">Xuất Excel</button><span class="muted small" id="pinfo" style="align-self:center"></span></div></div>
       <div class="card"><div class="tbl-wrap" id="ptbl"></div></div>`;
@@ -633,7 +656,7 @@
     $('#pfq').oninput = e => { S.pf.q = e.target.value; pmhTableAdmin(); };
     $('#pexp').onclick = () => {
       const rows = pmhFiltered().map((p, i) => ({ 'STT': i + 1, 'Mã PMH': p.code, 'Tên PMH': p.name || '', 'Sale': userName(p.sale), 'Ngày giao': fmtDate(p.date),
-        'Shop': p.shop || '', 'Trạng thái': p.used ? 'Đã sử dụng' : 'Chưa sử dụng', 'Thời gian dùng': fmtTime(p.used_at) }));
+        'Shop': p.shop || '', 'Giao PG': p.pg_sent ? fmtTime(p.pg_at) : '', 'Trạng thái': p.used ? 'Đã sử dụng' : 'Chưa sử dụng', 'Thời gian dùng': fmtTime(p.used_at) }));
       if (!rows.length) return toast('Không có dữ liệu để xuất', { error: true });
       const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'PMH');
       XLSX.writeFile(wb, `pmh_${chName(S.pmhCh)}_${S.pf.month}.xlsx`);
@@ -648,15 +671,16 @@
   function pmhFiltered() {
     const q = norm(S.pf.q);
     return S.pmhAll.filter(p => (!S.pf.sale || p.sale === S.pf.sale)
-      && (!S.pf.st || (S.pf.st === 'noshop' ? !p.shop : S.pf.st === 'used' ? p.used : !p.used))
+      && (!S.pf.st || (S.pf.st === 'noshop' ? !p.shop : S.pf.st === 'pg' ? p.pg_sent : S.pf.st === 'nopg' ? !p.pg_sent : S.pf.st === 'used' ? p.used : !p.used))
       && (!q || norm(p.code + ' ' + (p.name || '') + ' ' + (p.shop || '')).includes(q)));
   }
   function pmhTableAdmin() {
     const list = pmhFiltered(), all = list.length && list.every(p => S.pmhSel.has(p.id));
-    $('#ptbl').innerHTML = list.length ? `<table><thead><tr><th><input type="checkbox" class="chk" id="psa" ${all ? 'checked' : ''} aria-label="Chọn tất cả"></th><th>STT</th><th>Mã PMH</th><th>Tên PMH</th><th>Sale</th><th>Ngày giao</th><th>Shop</th><th>Trạng thái</th></tr></thead><tbody>
+    $('#ptbl').innerHTML = list.length ? `<table><thead><tr><th><input type="checkbox" class="chk" id="psa" ${all ? 'checked' : ''} aria-label="Chọn tất cả"></th><th>STT</th><th>Mã PMH</th><th>Tên PMH</th><th>Sale</th><th>Ngày giao</th><th>Shop</th><th>Giao PG</th><th>Trạng thái</th></tr></thead><tbody>
       ${list.slice(0, 500).map((p, i) => `<tr><td><input type="checkbox" class="chk" data-pid="${p.id}" ${S.pmhSel.has(p.id) ? 'checked' : ''} aria-label="Chọn"></td><td class="muted">${i + 1}</td>
         <td class="mono">${esc(p.code)}</td><td>${esc(p.name || '')}</td><td>${esc(userName(p.sale))}</td><td>${fmtDate(p.date)}</td>
         <td>${p.shop ? `${p.shop_admin ? '🔒 ' : ''}${esc(p.shop)}${p.shop_admin ? '' : ' <span class="small muted">(sale chọn)</span>'}` : '<span class="pill today">Chưa điền</span>'}</td>
+        <td>${p.pg_sent ? `<span class="pill done">📤 ${fmtTime(p.pg_at)}</span>` : '<span class="muted small">—</span>'}</td>
         <td>${p.used ? `<span class="pill done">Đã dùng</span> <span class="small muted">${fmtTime(p.used_at)}</span>` : '<span class="pill next">Chưa dùng</span>'}</td></tr>`).join('')}
       </tbody></table>${list.length > 500 ? `<p class="muted small">Hiện 500/${list.length} dòng — xuất Excel để xem đủ.</p>` : ''}` : '<div class="empty">Không có PMH phù hợp.</div>';
     $('#pinfo').textContent = `${list.length} PMH · đã chọn ${S.pmhSel.size}`;
