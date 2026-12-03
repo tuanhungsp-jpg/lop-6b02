@@ -676,3 +676,158 @@ end $$;
 
 grant execute on function public.mwg_my(text, text), public.admin_mwg_upload(text, text, text, jsonb, jsonb, bigint),
   public.admin_mwg_batches(text, text), public.admin_mwg_rows(text, bigint), public.admin_mwg_delete(text, bigint) to anon;
+
+-- =====================================================================
+--  MWG: SHOP THEO SALE + PMH (phiếu mua hàng)
+-- =====================================================================
+create table if not exists public.mwg_shops (
+  id            bigint generated always as identity primary key,
+  sale_username text not null,
+  name          text not null,
+  qty           int,
+  ord           int not null default 0,
+  unique (sale_username, name)
+);
+create table if not exists public.pmh (
+  id            bigint generated always as identity primary key,
+  code          text not null unique,
+  name          text,
+  sale_username text not null,
+  assign_date   date not null,
+  shop          text,
+  shop_at       timestamptz,
+  used          boolean not null default false,
+  used_at       timestamptz,
+  used_by       text,
+  created_at    timestamptz not null default now()
+);
+create index if not exists pmh_sale_idx on public.pmh (sale_username, assign_date);
+create index if not exists pmh_date_idx on public.pmh (assign_date);
+alter table public.mwg_shops enable row level security;
+alter table public.pmh enable row level security;
+revoke all on public.mwg_shops, public.pmh from anon, authenticated;
+
+create or replace function public._pmh_json(p public.pmh) returns jsonb language sql immutable as $$
+  select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'sale', p.sale_username, 'date', p.assign_date,
+    'shop', p.shop, 'shop_at', p.shop_at, 'used', p.used, 'used_at', p.used_at, 'used_by', p.used_by)
+$$;
+
+-- Danh sách shop: quản lý xem tất cả
+create or replace function public.admin_shops(p_token text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  return coalesce((select jsonb_agg(jsonb_build_object('sale', sale_username, 'name', name, 'qty', qty) order by sale_username, ord, id)
+    from mwg_shops), '[]'::jsonb);
+end $$;
+
+-- Thay toàn bộ danh sách shop của 1 sale. p_shops: [{name, qty}]
+create or replace function public.admin_shops_set(p_token text, p_sale text, p_shops jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  perform _admin(p_token);
+  delete from mwg_shops where sale_username = lower(trim(p_sale));
+  insert into mwg_shops(sale_username, name, qty, ord)
+  select distinct on (trim(s->>'name')) lower(trim(p_sale)), trim(s->>'name'), nullif(s->>'qty', '')::int, (o)::int
+    from jsonb_array_elements(p_shops) with ordinality as e(s, o)
+   where coalesce(trim(s->>'name'), '') <> '';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- Giao PMH (dán nhanh). p_rows: [{code, name, sale, sale_name, date}]
+create or replace function public.admin_pmh_import(p_token text, p_rows jsonb, p_default_password text default null) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare n_users int := 0; n_ins int := 0; n_upd int := 0;
+begin
+  perform _admin(p_token);
+  if coalesce(p_default_password, '') <> '' then
+    insert into app_users(username, full_name, password_hash, role)
+    select s.un, s.nm, crypt(p_default_password, gen_salt('bf')), 'sale'
+      from (select lower(trim(r->>'sale')) un, max(nullif(trim(r->>'sale_name'), '')) nm
+              from jsonb_array_elements(p_rows) r where coalesce(trim(r->>'sale'), '') <> '' group by 1) s
+    on conflict (username) do nothing;
+    get diagnostics n_users = row_count;
+  end if;
+  with src as (
+    select distinct on (trim(r->>'code')) trim(r->>'code') code, nullif(trim(r->>'name'), '') nm,
+           lower(trim(r->>'sale')) sale, (r->>'date')::date d
+      from jsonb_array_elements(p_rows) r
+     where coalesce(trim(r->>'code'), '') <> '' and coalesce(trim(r->>'sale'), '') <> ''
+  ), up as (
+    insert into pmh(code, name, sale_username, assign_date) select code, nm, sale, d from src
+    on conflict (code) do update set name = excluded.name, sale_username = excluded.sale_username, assign_date = excluded.assign_date
+    returning (xmax = 0) as inserted
+  )
+  select count(*) filter (where inserted), count(*) filter (where not inserted) into n_ins, n_upd from up;
+  return jsonb_build_object('inserted', n_ins, 'updated', n_upd, 'users_created', n_users);
+end $$;
+
+create or replace function public.admin_pmh_list(p_token text, p_from date, p_to date) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  return coalesce((select jsonb_agg(_pmh_json(p) order by p.assign_date, p.sale_username, p.id)
+    from pmh p where p.assign_date between p_from and p_to), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_pmh_delete(p_token text, p_ids bigint[]) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  perform _admin(p_token);
+  delete from pmh where id = any(p_ids);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- Sale: PMH của mình (chưa dùng: tất cả; đã dùng: 60 ngày gần đây) + danh sách shop của mình
+create or replace function public.pmh_my(p_token text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users;
+begin
+  u := _auth(p_token);
+  return jsonb_build_object(
+    'pmh', coalesce((select jsonb_agg(case when p.assign_date > _vn_today()
+                    then _pmh_json(p) || jsonb_build_object('locked', true, 'code', left(p.code, greatest(length(p.code) - 4, 0)) || '****')
+                    else _pmh_json(p) end order by p.assign_date desc, p.id) from pmh p
+             where p.sale_username = u.username and (not p.used or p.used_at > now() - interval '60 days')), '[]'::jsonb),
+    'shops', coalesce((select jsonb_agg(jsonb_build_object('name', name, 'qty', qty) order by ord, id) from mwg_shops
+             where sale_username = u.username), '[]'::jsonb));
+end $$;
+
+-- Sale điền shop / tích đã dùng (quản lý sửa được mọi phiếu)
+create or replace function public.pmh_update(p_token text, p_id bigint, p_shop text, p_used boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users; p public.pmh;
+begin
+  u := _auth(p_token);
+  select * into p from pmh where id = p_id and (sale_username = u.username or u.role = 'admin');
+  if p.id is null then raise exception 'Không tìm thấy PMH'; end if;
+  if nullif(trim(p_shop), '') is not null and u.role <> 'admin'
+     and exists (select 1 from mwg_shops where sale_username = p.sale_username)
+     and not exists (select 1 from mwg_shops where sale_username = p.sale_username and name = trim(p_shop)) then
+    raise exception 'Shop không nằm trong danh sách shop được phân công';
+  end if;
+  if p_used and nullif(trim(p_shop), '') is null then raise exception 'Chọn shop trước khi tích đã sử dụng'; end if;
+  if p_used and not p.used and u.role <> 'admin' and p.assign_date > _vn_today() then
+    raise exception 'Chưa đến ngày giao PMH, chưa tích đã sử dụng được';
+  end if;
+  update pmh set
+     shop = nullif(trim(p_shop), ''),
+     shop_at = case when nullif(trim(p_shop), '') is distinct from shop then now() else shop_at end,
+     used = p_used,
+     used_at = case when p_used and not used then now() when not p_used then null else used_at end,
+     used_by = case when p_used and not used then u.username when not p_used then null else used_by end
+   where id = p_id returning * into p;
+  if u.role <> 'admin' and p.assign_date > _vn_today() then
+    return _pmh_json(p) || jsonb_build_object('locked', true, 'code', left(p.code, greatest(length(p.code) - 4, 0)) || '****');
+  end if;
+  return _pmh_json(p);
+end $$;
+
+revoke execute on function public._pmh_json(public.pmh) from public, anon, authenticated;
+grant execute on function public.admin_shops(text), public.admin_shops_set(text, text, jsonb), public.admin_pmh_import(text, jsonb, text),
+  public.admin_pmh_list(text, date, date), public.admin_pmh_delete(text, bigint[]), public.pmh_my(text),
+  public.pmh_update(text, bigint, text, boolean) to anon;

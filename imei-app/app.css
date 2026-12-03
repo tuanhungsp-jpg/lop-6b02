@@ -151,3 +151,16 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--brand-soft);
 .mod.on .mi { transform: scale(1.05); }
 .mod:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 @media (max-width: 480px) { .seg { display: flex; } .mod { flex: 1; justify-content: center; padding-right: 12px; } }
+
+/* PMH */
+.pgrid.g4 { grid-template-columns: 1.4fr 1.2fr 1fr 1fr; }
+@media (max-width: 760px) { .pgrid.g4 { grid-template-columns: 1fr 1fr; } }
+textarea.big { width: 100%; min-height: 220px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: 14px/1.5 inherit; font-family: inherit; }
+textarea.big:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+.subtabs .tab { font-size: 13px; padding: 6px 12px; }
+.item.pmh { align-items: flex-start; flex-wrap: wrap; }
+.item.pmh .info { min-width: 200px; }
+.pmh-shop { margin-top: 8px; max-width: 420px; }
+.pmh-shop select, .pmh-shop input { min-height: 38px; }
+.pmh-used { display: flex; align-items: center; gap: 6px; cursor: pointer; padding-top: 2px; }
+.item.pmh.is-done .mono { text-decoration: none; color: var(--ok); }

@@ -60,6 +60,13 @@
     mwgBatches: (t, kind) => rpc('admin_mwg_batches', { p_token: t, p_kind: kind }),
     mwgRows: (t, id) => rpc('admin_mwg_rows', { p_token: t, p_batch_id: id }),
     mwgDelete: (t, id) => rpc('admin_mwg_delete', { p_token: t, p_batch_id: id }),
+    shops: t => rpc('admin_shops', { p_token: t }),
+    shopsSet: (t, sale, shops) => rpc('admin_shops_set', { p_token: t, p_sale: sale, p_shops: shops }),
+    pmhImport: (t, rows, pw) => rpc('admin_pmh_import', { p_token: t, p_rows: rows, p_default_password: pw || null }),
+    pmhList: (t, f) => rpc('admin_pmh_list', { p_token: t, p_from: f.from, p_to: f.to }),
+    pmhDelete: (t, ids) => rpc('admin_pmh_delete', { p_token: t, p_ids: ids }),
+    pmhMy: t => rpc('pmh_my', { p_token: t }),
+    pmhUpdate: (t, id, shop, used) => rpc('pmh_update', { p_token: t, p_id: id, p_shop: shop || null, p_used: !!used }),
   };
 
   /* ---------------- Dùng thử (localStorage) ---------------- */
@@ -211,6 +218,46 @@
       })));
     },
     async mwgRows(t, id) { admin(t); const m = load().mwg || { rows: [] }; return delay(clone(m.rows.filter(r => r.batch_id === id).map(r => ({ sale: r.sale, data: r.data })))); },
+    async shops(t) { admin(t); return delay(clone(load().shops || [])); },
+    async shopsSet(t, sale, shops) {
+      admin(t); const d = load(), un = sale.toLowerCase(), seen = new Set();
+      d.shops = (d.shops || []).filter(s => s.sale !== un);
+      for (const s of shops) { const n = String(s.name || '').trim(); if (n && !seen.has(n)) { seen.add(n); d.shops.push({ sale: un, name: n, qty: s.qty ? +s.qty : null }); } }
+      save(); return delay(seen.size);
+    },
+    async pmhImport(t, rows, pw) {
+      admin(t); const d = load(); d.pmh = d.pmh || []; let users_created = 0, inserted = 0, updated = 0;
+      if (pw) for (const r of rows) { const un = r.sale.toLowerCase(); if (!d.users.some(x => x.username === un)) { d.users.push({ username: un, full_name: r.sale_name || un, role: 'sale', active: true, pw: hash(pw), created_at: new Date().toISOString() }); users_created++; } }
+      for (const r of rows) {
+        const ex = d.pmh.find(p => p.code === r.code), v = { name: r.name || null, sale: r.sale.toLowerCase(), date: r.date };
+        if (ex) { Object.assign(ex, v); updated++; } else { d.pmh.push(Object.assign({ id: d.seq++, code: r.code, shop: null, shop_at: null, used: false, used_at: null, used_by: null }, v)); inserted++; }
+      }
+      save(); return delay({ inserted, updated, users_created });
+    },
+    async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
+    async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
+    async pmhMy(t) {
+      const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5;
+      const td = today(), mask = p => p.date > td ? Object.assign(p, { locked: true, code: p.code.slice(0, -4) + '****' }) : p;
+      return delay(clone({ pmh: clone((d.pmh || []).filter(p => p.sale === u.username && (!p.used || new Date(p.used_at) > lim)).sort((a, b) => b.date.localeCompare(a.date) || a.id - b.id)).map(mask),
+        shops: (d.shops || []).filter(s => s.sale === u.username).map(s => ({ name: s.name, qty: s.qty })) }));
+    },
+    async pmhUpdate(t, id, shop, used) {
+      const u = auth(t), d = load(), p = (d.pmh || []).find(x => x.id === id && (x.sale === u.username || u.role === 'admin'));
+      if (!p) throw new Error('Không tìm thấy PMH');
+      shop = (shop || '').trim() || null;
+      const list = (d.shops || []).filter(s => s.sale === p.sale);
+      if (shop && u.role !== 'admin' && list.length && !list.some(s => s.name === shop)) throw new Error('Shop không nằm trong danh sách shop được phân công');
+      if (used && !shop) throw new Error('Chọn shop trước khi tích đã sử dụng');
+      if (used && !p.used && u.role !== 'admin' && p.date > today()) throw new Error('Chưa đến ngày giao PMH, chưa tích đã sử dụng được');
+      const now = new Date().toISOString();
+      if (shop !== p.shop) p.shop_at = now;
+      p.shop = shop;
+      if (used && !p.used) { p.used_at = now; p.used_by = u.username; } if (!used) { p.used_at = null; p.used_by = null; }
+      p.used = !!used; save();
+      const r = clone(p); if (u.role !== 'admin' && r.date > today()) Object.assign(r, { locked: true, code: r.code.slice(0, -4) + '****' });
+      return delay(r);
+    },
     async mwgDelete(t, id) { admin(t); const d = load(); if (d.mwg) { d.mwg.batches = d.mwg.batches.filter(b => b.id !== id); d.mwg.rows = d.mwg.rows.filter(r => r.batch_id !== id); } save(); },
     async remind(t, users) { admin(t); return delay({ sent: [], not_linked: users, nothing: [] }); },
     resetDemo() { store.del(DB_KEY); db = null; load(); },
@@ -249,6 +296,13 @@
     mwgBatches: kind => call('mwgBatches', kind),
     mwgRows: id => call('mwgRows', id),
     mwgDelete: id => call('mwgDelete', id),
+    shops: () => call('shops'),
+    shopsSet: (sale, shops) => call('shopsSet', sale, shops),
+    pmhImport: (rows, pw) => call('pmhImport', rows, pw),
+    pmhList: f => call('pmhList', f),
+    pmhDelete: ids => call('pmhDelete', ids),
+    pmhMy: () => call('pmhMy'),
+    pmhUpdate: (id, shop, used) => call('pmhUpdate', id, shop, used),
     resetDemo: () => Local.resetDemo(),
   };
 })();

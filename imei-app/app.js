@@ -45,6 +45,7 @@
     el.innerHTML = `<span>${esc(msg)}</span>`;
     if (o.action) { const b = document.createElement('button'); b.textContent = o.action; b.onclick = () => { el.remove(); o.onAction(); }; el.appendChild(b); }
     $('#toast').appendChild(el);
+    while ($('#toast').children.length > 2) $('#toast').firstElementChild.remove();
     setTimeout(() => el.remove(), o.ms || (o.action ? 5000 : 3000));
   }
   const fail = e => toast(e && e.message ? e.message : String(e), { error: true, ms: 5000 });
@@ -269,6 +270,7 @@
     if (!MWG_KINDS[S.mwgTab]) S.mwgTab = 'so-lieu';
     $('#main').innerHTML = `<div class="tabs" id="mt">${T.map(([k, t]) => `<button class="tab${S.mwgTab === k ? ' on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="mb2"><div class="boot">Đang tải…</div></div>`;
     $$('#mt .tab').forEach(b => b.onclick = () => { S.mwgTab = b.dataset.t; renderMWG(); });
+    if (S.mwgTab === 'pmh') return S.user.role === 'admin' ? pmhAdmin() : pmhSale();
     (S.user.role === 'admin' ? mwgAdmin : mwgSale)(MWG_KINDS[S.mwgTab]);
   }
   const mwgLive = K => S.mod === 'mwg' && MWG_KINDS[S.mwgTab] === K && !!$('#mb2');
@@ -426,6 +428,314 @@
       XLSX.writeFile(wb, `${b.name.replace(/[\\/:*?"<>|]/g, '_')}.xlsx`);
     };
     draw(); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* ================= PMH (phiếu mua hàng) ================= */
+  const pmhLive = () => S.mod === 'mwg' && S.mwgTab === 'pmh' && !!$('#mb2');
+  const shopLabel = s => s.name;
+
+  /* ---- Sale: chọn shop + tích đã sử dụng ---- */
+  async function pmhSale() {
+    let d;
+    try { d = await Api.pmhMy(); } catch (e) { return pmhLive() && mwgErr(e); }
+    if (!pmhLive()) return;
+    S.pmhMine = d; S.pmhView = S.pmhView || 'unused'; S.pmhQ = S.pmhQ || '';
+    $('#mb2').innerHTML = `<div id="psum"></div>
+      <div class="tabs" id="pvt"></div>
+      <div style="margin-top:12px"><input type="search" id="pq" placeholder="Tìm mã PMH, tên, shop…" value="${esc(S.pmhQ)}"></div>
+      <div id="plist"></div>`;
+    $('#pq').oninput = e => { S.pmhQ = e.target.value; pmhSaleList(); };
+    pmhSaleSum(); pmhSaleList();
+  }
+  function pmhSaleSum() {
+    const L = S.pmhMine.pmh, noShop = L.filter(p => !p.used && !p.shop).length, unused = L.filter(p => !p.used).length, used = L.length - unused;
+    $('#psum').innerHTML = `${noShop ? `<div class="alert mid"><span>🎟️</span><div><b>${noShop} PMH chưa điền shop</b> — chọn shop cho từng phiếu bên dưới.</div></div>` : ''}
+      ${S.pmhMine.shops.length ? '' : '<div class="alert mid"><span>⚠️</span><div>Bạn chưa được phân danh sách shop MWG — liên hệ quản lý. Tạm thời có thể gõ tên shop.</div></div>'}
+      <div class="stats"><div class="stat"><b>${L.length}</b><span>PMH được giao</span></div>
+        <div class="stat today"><b>${noShop}</b><span>Chưa điền shop</span></div>
+        <div class="stat next"><b>${unused}</b><span>Chưa sử dụng</span></div>
+        <div class="stat done"><b>${used}</b><span>Đã sử dụng (60 ngày)</span></div></div>`;
+    const T = [['unused', 'Chưa dùng'], ['used', 'Đã dùng'], ['all', 'Tất cả']];
+    $('#pvt').innerHTML = T.map(([k, t]) => `<button class="tab${S.pmhView === k ? ' on' : ''}" data-v="${k}">${t}</button>`).join('');
+    $$('#pvt .tab').forEach(b => b.onclick = () => { S.pmhView = b.dataset.v; pmhSaleSum(); pmhSaleList(); });
+  }
+  function pmhSaleList() {
+    const q = norm(S.pmhQ), shops = S.pmhMine.shops;
+    const list = S.pmhMine.pmh.filter(p => (S.pmhView === 'all' || (S.pmhView === 'used') === p.used)
+      && (!q || norm(p.code + ' ' + (p.name || '') + ' ' + (p.shop || '')).includes(q)));
+    if (!list.length) { $('#plist').innerHTML = `<div class="empty">${q ? 'Không tìm thấy.' : S.pmhView === 'used' ? 'Chưa có PMH nào đã sử dụng.' : 'Không còn PMH chưa sử dụng.'}</div>`; return; }
+    const byDate = new Map(); for (const p of list) { if (!byDate.has(p.date)) byDate.set(p.date, []); byDate.get(p.date).push(p); }
+    const opts = p => `<option value="">— Chọn shop —</option>` + shops.map(s => `<option value="${esc(s.name)}" ${p.shop === s.name ? 'selected' : ''}>${esc(shopLabel(s))}</option>`).join('')
+      + (p.shop && !shops.some(s => s.name === p.shop) ? `<option value="${esc(p.shop)}" selected>${esc(p.shop)}</option>` : '');
+    let h = '';
+    for (const [d, items] of byDate) {
+      const fut = dayDiff(d) > 0;
+      h += `<section class="day"><div class="day-h"><h2>Giao ${wd(d)}, ${fmtDate(d)}</h2>${fut ? `<span class="pill next">Sắp giao · ${rel(d)}</span>` : ''}<span class="muted small">${items.filter(p => p.used).length}/${items.length} đã dùng</span></div><div class="shop">`;
+      for (const p of items) h += `<div class="item pmh${p.used ? ' is-done' : ''}" data-id="${p.id}">
+          <div class="info"><div class="mono">${esc(p.code)}</div><div class="muted small">${esc(p.name || '')}${p.used ? ` · Đã dùng ${fmtTime(p.used_at)}` : ''}</div>
+            <div class="pmh-shop">${shops.length ? `<select data-shop="${p.id}" aria-label="Shop sử dụng PMH ${esc(p.code)}">${opts(p)}</select>`
+              : `<input type="text" data-shop="${p.id}" value="${esc(p.shop || '')}" placeholder="Gõ tên shop" aria-label="Shop sử dụng PMH ${esc(p.code)}">`}</div></div>
+          ${p.locked ? `<span class="small muted pmh-used">🔒 Hiện đủ mã ngày ${fmtDate(p.date).slice(0, 5)}</span>`
+            : `<label class="pmh-used"><input type="checkbox" class="chk" data-used="${p.id}" ${p.used ? 'checked' : ''}><span class="small">Đã sử dụng</span></label>
+          <button type="button" class="btn sm ghost" data-copy="${esc(p.code)}">Sao chép</button>`}</div>`;
+      h += '</div></section>';
+    }
+    $('#plist').innerHTML = h;
+    $$('#plist [data-copy]').forEach(b => b.onclick = () => copy(b.dataset.copy));
+    $$('#plist [data-shop]').forEach(el => el.onchange = () => pmhSave(+el.dataset.shop, el.value, null));
+    $$('#plist [data-used]').forEach(el => el.onchange = () => pmhSave(+el.dataset.used, null, el.checked));
+  }
+  async function pmhSave(id, shop, used) {
+    const p = S.pmhMine.pmh.find(x => x.id === id);
+    const newShop = shop === null ? p.shop : shop, newUsed = used === null ? p.used : used;
+    if (newUsed && !newShop) { toast('Chọn shop trước khi tích đã sử dụng', { error: true }); pmhSaleList(); return; }
+    try {
+      Object.assign(p, await Api.pmhUpdate(id, newShop, newUsed));
+      toast(used === null ? `Đã lưu shop cho PMH ${p.code}` : newUsed ? `PMH ${p.code} đã sử dụng tại ${p.shop}` : `Bỏ đánh dấu PMH ${p.code}`);
+    } catch (e) { fail(e); }
+    pmhSaleSum(); pmhSaleList();
+  }
+
+  /* ---- Quản lý ---- */
+  async function pmhAdmin() {
+    try { [S.users, S.shopList] = await Promise.all([Api.users(), Api.shops()]); } catch (e) { return pmhLive() && mwgErr(e); }
+    if (!pmhLive()) return;
+    const T = [['ds', 'Danh sách PMH'], ['giao', 'Giao PMH'], ['shop', 'Shop theo sale']];
+    if (!T.some(([k]) => k === S.pmhTab)) S.pmhTab = 'ds';
+    $('#mb2').innerHTML = `<div class="tabs subtabs" id="pat">${T.map(([k, t]) => `<button class="tab${S.pmhTab === k ? ' on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="pab"></div>`;
+    $$('#pat .tab').forEach(b => b.onclick = () => { S.pmhTab = b.dataset.t; pmhAdmin(); });
+    ({ ds: pmhListAdmin, giao: pmhGiao, shop: pmhShops })[S.pmhTab]();
+  }
+
+  /* Danh sách PMH theo tháng giao */
+  async function pmhListAdmin() {
+    S.pf = S.pf || { month: ym(Api.today()), sale: '', st: '', q: '' };
+    const box = $('#pab'); box.innerHTML = '<div class="boot">Đang tải…</div>';
+    let L; try { L = await Api.pmhList(monthRange(S.pf.month)); } catch (e) { return fail(e); }
+    if (!document.body.contains(box)) return;
+    S.pmhAll = L; S.pmhSel = new Set();
+    const now = ym(Api.today()), opts = []; for (let n = -12; n <= 3; n++) opts.push(shiftMonth(now, n));
+    if (!opts.includes(S.pf.month)) opts.push(S.pf.month); opts.sort().reverse();
+    const sales = [...new Set(L.map(p => p.sale))].sort();
+    const bySale = new Map(), byShop = new Map();
+    for (const p of L) {
+      if (!bySale.has(p.sale)) bySale.set(p.sale, { n: 0, shop: 0, used: 0 });
+      const a = bySale.get(p.sale); a.n++; if (p.shop) a.shop++; if (p.used) a.used++;
+      if (p.shop) { const k = p.sale + '|' + p.shop; if (!byShop.has(k)) byShop.set(k, { sale: p.sale, shop: p.shop, n: 0, used: 0 }); const b = byShop.get(k); b.n++; if (p.used) b.used++; }
+    }
+    const tot = { n: L.length, shop: L.filter(p => p.shop).length, used: L.filter(p => p.used).length };
+    box.innerHTML = `<div class="card"><div class="row" style="align-items:center">
+        <button class="btn" data-pm="-1" aria-label="Tháng trước">‹</button>
+        <div style="flex:0 1 220px"><select id="pfm" aria-label="Chọn tháng">${opts.map(m => `<option value="${m}" ${m === S.pf.month ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}${m === now ? ' (tháng này)' : ''}</option>`).join('')}</select></div>
+        <button class="btn" data-pm="1" aria-label="Tháng sau">›</button></div></div>
+      <div class="stats"><div class="stat"><b>${tot.n}</b><span>PMH đã giao</span></div>
+        <div class="stat next"><b>${tot.shop}</b><span>Đã điền shop</span></div>
+        <div class="stat today"><b>${tot.n - tot.used}</b><span>Chưa sử dụng</span></div>
+        <div class="stat done"><b>${tot.used}</b><span>Đã sử dụng (${pct(tot.used, tot.n)}%)</span></div></div>
+      ${bySale.size ? `<div class="card"><h3>Theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th><th class="num">Giao</th><th class="num">Đã điền shop</th><th class="num">Chưa điền shop</th><th class="num">Đã dùng</th><th>Tỉ lệ dùng</th></tr></thead><tbody>
+        ${[...bySale].map(([s, a]) => `<tr class="click" data-ps="${esc(s)}"><td><b>${esc(userName(s))}</b></td><td class="num">${a.n}</td><td class="num">${a.shop}</td><td class="num">${a.n - a.shop || ''}</td><td class="num">${a.used}</td><td>${progHtml(a.used, a.n)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      ${byShop.size ? `<details class="card"><summary style="cursor:pointer"><b>Theo Shop (${byShop.size} shop)</b></summary><div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Shop</th><th>Sale</th><th class="num">PMH gán</th><th class="num">Đã dùng</th></tr></thead><tbody>
+        ${[...byShop.values()].sort((a, b) => b.used - a.used || b.n - a.n).map(b => `<tr><td>${esc(b.shop)}</td><td>${esc(userName(b.sale))}</td><td class="num">${b.n}</td><td class="num">${b.used}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+      <div class="card"><div class="row">
+          <div><label class="f">Sale</label><select id="pfs"><option value="">Tất cả sale</option>${sales.map(s => `<option value="${esc(s)}" ${S.pf.sale === s ? 'selected' : ''}>${esc(userName(s))}</option>`).join('')}</select></div>
+          <div><label class="f">Trạng thái</label><select id="pfst">${[['', 'Tất cả'], ['noshop', 'Chưa điền shop'], ['unused', 'Chưa sử dụng'], ['used', 'Đã sử dụng']].map(([v, t]) => `<option value="${v}" ${S.pf.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div><label class="f">Tìm kiếm</label><input type="search" id="pfq" placeholder="Mã PMH, tên, shop" value="${esc(S.pf.q)}"></div></div>
+        <div class="row" style="margin-top:12px"><button class="btn danger" id="pdel">Xoá PMH đã chọn</button><button class="btn primary" id="pexp">Xuất Excel</button><span class="muted small" id="pinfo" style="align-self:center"></span></div></div>
+      <div class="card"><div class="tbl-wrap" id="ptbl"></div></div>`;
+    $('#pfm').onchange = e => { S.pf.month = e.target.value; pmhListAdmin(); };
+    $$('[data-pm]').forEach(b => b.onclick = () => { S.pf.month = shiftMonth(S.pf.month, +b.dataset.pm); pmhListAdmin(); });
+    $$('[data-ps]').forEach(r => r.onclick = () => { S.pf.sale = r.dataset.ps; $('#pfs').value = S.pf.sale; pmhTableAdmin(); $('#ptbl').scrollIntoView({ behavior: 'smooth' }); });
+    $('#pfs').onchange = e => { S.pf.sale = e.target.value; pmhTableAdmin(); };
+    $('#pfst').onchange = e => { S.pf.st = e.target.value; pmhTableAdmin(); };
+    $('#pfq').oninput = e => { S.pf.q = e.target.value; pmhTableAdmin(); };
+    $('#pexp').onclick = () => {
+      const rows = pmhFiltered().map((p, i) => ({ 'STT': i + 1, 'Mã PMH': p.code, 'Tên PMH': p.name || '', 'Sale': userName(p.sale), 'Ngày giao': fmtDate(p.date),
+        'Shop': p.shop || '', 'Trạng thái': p.used ? 'Đã sử dụng' : 'Chưa sử dụng', 'Thời gian dùng': fmtTime(p.used_at) }));
+      if (!rows.length) return toast('Không có dữ liệu để xuất', { error: true });
+      const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'PMH');
+      XLSX.writeFile(wb, `pmh_${S.pf.month}.xlsx`);
+    };
+    $('#pdel').onclick = async () => {
+      const ids = [...S.pmhSel]; if (!ids.length) return toast('Chọn ít nhất một PMH (ô vuông đầu dòng)', { error: true });
+      if (!await confirmBox('Xoá PMH?', `Xoá vĩnh viễn ${ids.length} PMH đã chọn.`, 'Xoá', true)) return;
+      try { await Api.pmhDelete(ids); toast(`Đã xoá ${ids.length} PMH`); pmhListAdmin(); } catch (e) { fail(e); }
+    };
+    pmhTableAdmin();
+  }
+  function pmhFiltered() {
+    const q = norm(S.pf.q);
+    return S.pmhAll.filter(p => (!S.pf.sale || p.sale === S.pf.sale)
+      && (!S.pf.st || (S.pf.st === 'noshop' ? !p.shop : S.pf.st === 'used' ? p.used : !p.used))
+      && (!q || norm(p.code + ' ' + (p.name || '') + ' ' + (p.shop || '')).includes(q)));
+  }
+  function pmhTableAdmin() {
+    const list = pmhFiltered(), all = list.length && list.every(p => S.pmhSel.has(p.id));
+    $('#ptbl').innerHTML = list.length ? `<table><thead><tr><th><input type="checkbox" class="chk" id="psa" ${all ? 'checked' : ''} aria-label="Chọn tất cả"></th><th>STT</th><th>Mã PMH</th><th>Tên PMH</th><th>Sale</th><th>Ngày giao</th><th>Shop</th><th>Trạng thái</th></tr></thead><tbody>
+      ${list.slice(0, 500).map((p, i) => `<tr><td><input type="checkbox" class="chk" data-pid="${p.id}" ${S.pmhSel.has(p.id) ? 'checked' : ''} aria-label="Chọn"></td><td class="muted">${i + 1}</td>
+        <td class="mono">${esc(p.code)}</td><td>${esc(p.name || '')}</td><td>${esc(userName(p.sale))}</td><td>${fmtDate(p.date)}</td>
+        <td>${p.shop ? esc(p.shop) : '<span class="pill today">Chưa điền</span>'}</td>
+        <td>${p.used ? `<span class="pill done">Đã dùng</span> <span class="small muted">${fmtTime(p.used_at)}</span>` : '<span class="pill next">Chưa dùng</span>'}</td></tr>`).join('')}
+      </tbody></table>${list.length > 500 ? `<p class="muted small">Hiện 500/${list.length} dòng — xuất Excel để xem đủ.</p>` : ''}` : '<div class="empty">Không có PMH phù hợp.</div>';
+    $('#pinfo').textContent = `${list.length} PMH · đã chọn ${S.pmhSel.size}`;
+    if ($('#psa')) $('#psa').onchange = e => { list.forEach(p => e.target.checked ? S.pmhSel.add(p.id) : S.pmhSel.delete(p.id)); pmhTableAdmin(); };
+    $$('#ptbl [data-pid]').forEach(c => c.onchange = () => { c.checked ? S.pmhSel.add(+c.dataset.pid) : S.pmhSel.delete(+c.dataset.pid); $('#pinfo').textContent = `${list.length} PMH · đã chọn ${S.pmhSel.size}`; });
+  }
+
+  /* Giao PMH: dán theo cột (STT · Mã PMH · Tên PMH · Sale · Ngày giao) */
+  const GCOLS = [['code', 'Mã PMH (List PMH) *'], ['name', 'Tên PMH'], ['sale', 'Sale'], ['date', 'Ngày giao']];
+  const GHEAD = ['stt', 'listpmh', 'mapmh', 'pmh', 'code', 'tenpmh', 'ten', 'sale', 'phansale', 'tensale', 'nhanvien', 'ngaygiao', 'ngay', 'date'];
+  const freshGiao = () => ({ code: '', name: '', sale: '', date: '', defSale: '', defDate: Api.today(), createUsers: true, pw: '123456' });
+  function giaoData() {
+    const G = S.giao, cols = Object.fromEntries(GCOLS.map(([k]) => [k, splitLines(G[k])]));
+    if (cols.code.some(l => l.includes('\t'))) {
+      let parts = cols.code.map(l => l.split('\t'));
+      // Bỏ cột STT nếu cột đầu toàn số thứ tự nhỏ
+      const body = parts.filter(p => !GHEAD.includes(norm(p[0])));
+      if (body.length && body.every(p => /^\d{1,4}$/.test(String(p[0]).trim()) && +p[0] <= body.length + 5) && parts.some(p => p.length > 1)) parts = parts.map(p => p.slice(1));
+      GCOLS.forEach(([k], i) => { if (i === 0 || !cols[k].length) cols[k] = parts.map(p => p[i] || ''); });
+    }
+    for (const [k] of GCOLS) if (cols[k].length && GHEAD.includes(norm(cols[k][0]))) cols[k] = cols[k].slice(1);
+    return cols;
+  }
+  function computeGiao() {
+    const G = S.giao, c = giaoData(), out = [], errors = [], warn = [], seen = new Set(), newSales = new Map(); let dup = 0;
+    const n = c.code.length, defSale = S.users.find(u => u.username === G.defSale);
+    for (const [k, label] of GCOLS.slice(1)) if (c[k].length > n) warn.push(`Cột ${label} có ${c[k].length} dòng, nhiều hơn cột Mã PMH (${n}) — kiểm tra lệch dòng.`);
+    for (let i = 0; i < n; i++) {
+      const code = String(c.code[i] || '').trim().replace(/\s+/g, '');
+      if (!code) continue;
+      if (seen.has(code)) { dup++; continue; } seen.add(code);
+      const rawSale = String(c.sale[i] || '').trim(); let sale, saleName;
+      if (rawSale) { sale = matchSale(rawSale); if (sale) saleName = userName(sale); else { sale = slug(rawSale); saleName = rawSale; if (sale) newSales.set(sale, rawSale); } }
+      else if (defSale) { sale = defSale.username; saleName = userName(sale); }
+      if (!sale) { errors.push(`Dòng ${i + 1}: chưa có Sale (PMH ${code})`); continue; }
+      const rawD = String(c.date[i] || '').trim(), date = rawD ? parseDate(rawD) : G.defDate;
+      if (!date) { errors.push(`Dòng ${i + 1}: ngày giao không đọc được “${rawD}”`); continue; }
+      out.push({ code, name: String(c.name[i] || '').trim(), sale, sale_name: saleName, date });
+    }
+    return { out, errors, warn, dup, newSales, counts: Object.fromEntries(GCOLS.map(([k]) => [k, c[k].length])) };
+  }
+  function pmhGiao() {
+    if (!S.giao) S.giao = freshGiao();
+    const G = S.giao, sales = S.users.filter(u => u.role === 'sale' && u.active);
+    $('#pab').innerHTML = `<div class="card"><h3>1. Dán PMH theo từng cột</h3>
+      <p class="muted small" style="margin-top:0">Copy từng cột trong Excel rồi dán vào ô tương ứng. Hoặc copy liền các cột <b>STT · List PMH · Tên PMH · Phân Sale · Ngày giao</b> và dán hết vào ô đầu tiên — app tự tách và bỏ cột STT.</p>
+      <div class="pgrid g4">${GCOLS.map(([k, label]) => `<div><label class="f" for="gc_${k}">${label} <span class="muted" data-gcnt="${k}"></span></label>
+        <textarea id="gc_${k}" data-gcol="${k}" spellcheck="false">${esc(G[k])}</textarea></div>`).join('')}</div></div>
+      <div class="card"><h3>2. Mặc định (khi cột Sale / Ngày giao để trống)</h3><div class="row">
+        <div><label class="f">Sale mặc định</label><select id="gsale"><option value="">— Không chọn —</option>${sales.map(u => `<option value="${esc(u.username)}" ${G.defSale === u.username ? 'selected' : ''}>${esc(u.full_name || u.username)}</option>`).join('')}</select></div>
+        <div><label class="f">Ngày giao mặc định</label><input type="date" id="gdate" value="${G.defDate}"></div></div></div>
+      <div class="card" id="gprev"></div>`;
+    $$('[data-gcol]').forEach(t => t.oninput = () => { G[t.dataset.gcol] = t.value; giaoPreview(); });
+    $('#gsale').onchange = e => { G.defSale = e.target.value; giaoPreview(); };
+    $('#gdate').onchange = e => { G.defDate = e.target.value; giaoPreview(); };
+    giaoPreview();
+  }
+  function giaoPreview() {
+    const G = S.giao, r = computeGiao(), nNew = r.newSales.size, nSale = new Set(r.out.map(x => x.sale)).size;
+    for (const [k] of GCOLS) { const el = $(`[data-gcnt="${k}"]`); if (el) el.textContent = r.counts[k] ? `(${r.counts[k]} dòng)` : ''; }
+    $('#gprev').innerHTML = `<h3>3. Xem trước</h3>
+      <div class="stats"><div class="stat done"><b>${r.out.length}</b><span>PMH hợp lệ</span></div><div class="stat next"><b>${nSale}</b><span>Sale</span></div>
+        <div class="stat today"><b>${r.dup}</b><span>Trùng (bỏ qua)</span></div><div class="stat late"><b>${r.errors.length}</b><span>Dòng lỗi</span></div></div>
+      ${r.warn.map(w => `<div class="alert mid">${esc(w)}</div>`).join('')}
+      ${r.errors.length ? `<div class="alert bad">${r.errors.slice(0, 5).map(esc).join('<br>')}${r.errors.length > 5 ? '<br>…' : ''}</div>` : ''}
+      ${nNew ? `<div class="alert mid"><div><b>${nNew} sale chưa có tài khoản:</b> ${[...r.newSales].map(([u, nm]) => `${esc(nm)} → <span class="mono">${esc(u)}</span>`).join(', ')}
+        <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" class="chk" id="gcu" ${G.createUsers ? 'checked' : ''}> Tự tạo tài khoản, mật khẩu
+        <input type="text" id="gpw" value="${esc(G.pw)}" style="width:120px;min-height:32px"></label></div></div>` : ''}
+      ${r.out.length ? `<div class="tbl-wrap"><table><thead><tr><th>STT</th><th>Mã PMH</th><th>Tên PMH</th><th>Sale</th><th>Ngày giao</th></tr></thead><tbody>
+        ${r.out.slice(0, 10).map((x, i) => `<tr><td class="muted">${i + 1}</td><td class="mono">${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(x.sale_name)}</td><td>${fmtDate(x.date)}</td></tr>`).join('')}</tbody></table></div>
+        ${r.out.length > 10 ? `<p class="muted small">… và ${r.out.length - 10} PMH nữa</p>` : ''}` : '<p class="muted">Dán mã PMH vào ô ở bước 1 để xem trước.</p>'}
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="ggo" ${r.out.length && (!nNew || G.createUsers) ? '' : 'disabled'}>Giao ${r.out.length} PMH cho ${nSale} sale</button>
+        <button class="btn" id="gclr">Xoá dữ liệu dán</button><span class="muted small" id="gprog" style="align-self:center"></span></div>
+      <p class="muted small">Mã PMH đã có sẽ được cập nhật tên / sale / ngày giao, giữ nguyên shop và trạng thái đã dùng.</p>`;
+    if ($('#gcu')) $('#gcu').onchange = e => { G.createUsers = e.target.checked; giaoPreview(); };
+    if ($('#gpw')) $('#gpw').oninput = e => { G.pw = e.target.value; };
+    $('#gclr').onclick = () => { S.giao = Object.assign(freshGiao(), { defSale: G.defSale, defDate: G.defDate }); pmhGiao(); };
+    $('#ggo').onclick = async () => {
+      if (nNew && (G.pw || '').length < 6) return toast('Mật khẩu cho sale mới tối thiểu 6 ký tự', { error: true });
+      const btn = $('#ggo'); btn.disabled = true; const tot = { inserted: 0, updated: 0, users_created: 0 };
+      try {
+        for (let i = 0; i < r.out.length; i += 1000) {
+          $('#gprog').textContent = `Đang giao ${Math.min(i + 1000, r.out.length)}/${r.out.length}…`;
+          const x = await Api.pmhImport(r.out.slice(i, i + 1000), nNew ? G.pw : null);
+          tot.inserted += x.inserted; tot.updated += x.updated; tot.users_created += x.users_created;
+        }
+        S.giao = Object.assign(freshGiao(), { defSale: G.defSale, defDate: G.defDate });
+        S.pf = Object.assign(S.pf || { sale: '', st: '', q: '' }, { month: ym(r.out[0].date) }); S.pmhTab = 'ds';
+        modal(`<h3>Đã giao PMH</h3><p>Thêm mới <b>${tot.inserted}</b>, cập nhật <b>${tot.updated}</b> PMH.${tot.users_created ? `<br>Tạo <b>${tot.users_created}</b> tài khoản sale, mật khẩu <b class="mono">${esc(G.pw)}</b>.` : ''}</p>
+          <div class="acts"><button class="btn primary" data-x>OK</button></div>`, (m, close) => m.querySelector('[data-x]').onclick = close);
+        pmhAdmin();
+      } catch (e) { fail(e); btn.disabled = false; $('#gprog').textContent = ''; }
+    };
+  }
+
+  /* Shop theo sale */
+  function parseShopText(txt) {
+    const out = []; let cur = null;
+    for (const raw of String(txt).split('\n')) {
+      const line = raw.replace(/\t/g, ' ').trim(); if (!line) continue;
+      const m = line.match(/^(\d{1,3})\s*[.)\-:]\s*(.+)$/);
+      if (m && cur) {
+        // bỏ số trong ngoặc ở cuối, ví dụ "TGD Nguyễn Du (10)" → "TGD Nguyễn Du"
+        const name = m[2].replace(/\s*\(\s*\d+\s*(máy|may)?\s*\)\s*$/i, '').trim();
+        cur.shops.push({ name, qty: null });
+      } else if (!m) {
+        cur = { saleName: line.replace(/\([^)]*\)\s*$/, '').replace(/[:：\-]\s*$/, '').trim(), shops: [] }; out.push(cur);
+      }
+    }
+    return out.filter(x => x.shops.length && x.saleName);
+  }
+  function pmhShops() {
+    const bySale = new Map(); for (const s of S.shopList) { if (!bySale.has(s.sale)) bySale.set(s.sale, []); bySale.get(s.sale).push(s); }
+    S.shopTxt = S.shopTxt || '';
+    $('#pab').innerHTML = `<div class="card"><h3>Nhập danh sách shop theo sale</h3>
+      <p class="muted small" style="margin-top:0">Dán nguyên đoạn danh sách: dòng <b>tên sale</b>, bên dưới là các dòng <b>“1. Tên shop”</b> (số trong ngoặc ở cuối sẽ tự bỏ). Có thể dán nhiều sale cùng lúc. Lưu sẽ <b>thay thế</b> danh sách shop cũ của các sale đó.</p>
+      <textarea id="stx" class="big" spellcheck="false" placeholder="Nguyễn Thế Anh (17 shop)&#10;&#10;1. TGD 33 Trần Đăng Ninh&#10;2. ĐMX Cao Lộc&#10;…&#10;&#10;Trần Thị Linh (11 shop, 38 máy)&#10;&#10;1. TGD Nguyễn Du (10)&#10;…">${esc(S.shopTxt)}</textarea>
+      <div id="sprev"></div></div>
+      <div class="card"><h3>Danh sách shop hiện tại (${bySale.size} sale · ${S.shopList.length} shop)</h3>${bySale.size ? `<div class="tbl-wrap"><table><thead><tr><th>Sale</th><th class="num">Số shop</th><th>Shop</th><th></th></tr></thead><tbody>
+        ${[...bySale].map(([s, list]) => `<tr><td><b>${esc(userName(s))}</b> <span class="muted small">${esc(s)}</span></td><td class="num">${list.length}</td>
+          <td class="small" style="white-space:normal;min-width:260px">${list.map(x => esc(shopLabel(x))).join(' · ')}</td><td><button class="btn sm" data-sedit="${esc(s)}">Sửa</button></td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="empty">Chưa có danh sách shop nào.</div>'}</div>`;
+    $('#stx').oninput = e => { S.shopTxt = e.target.value; shopPreview(); };
+    $$('[data-sedit]').forEach(b => b.onclick = () => {
+      const s = b.dataset.sedit, list = bySale.get(s) || [];
+      modal(`<h3>Shop của ${esc(userName(s))}</h3><p class="muted small">Mỗi dòng 1 shop.</p>
+        <textarea id="sed" class="big" spellcheck="false">${esc(list.map(x => x.name).join('\n'))}</textarea>
+        <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>Lưu</button></div>`, (m, close) => {
+        m.querySelector('[data-x]').onclick = close;
+        m.querySelector('[data-ok]').onclick = async () => {
+          const shops = splitLines($('#sed', m).value).map(l => l.trim().replace(/^\d{1,3}\s*[.)\-:]\s*/, '').replace(/\s*\(\s*\d+\s*(máy|may)?\s*\)\s*$/i, '').trim()).filter(Boolean).map(name => ({ name, qty: null }));
+          try { await Api.shopsSet(s, shops); close(); toast('Đã lưu danh sách shop'); pmhAdmin(); } catch (e) { fail(e); }
+        };
+      });
+    });
+    shopPreview();
+  }
+  function shopPreview() {
+    const groups = parseShopText(S.shopTxt), box = $('#sprev');
+    if (!groups.length) { box.innerHTML = ''; return; }
+    S.shopCreate = S.shopCreate !== false; S.shopPw = S.shopPw || '123456';
+    const rows = groups.map(g => { const un = matchSale(g.saleName); return Object.assign(g, { un: un || slug(g.saleName), isNew: !un }); });
+    const nNew = rows.filter(r => r.isNew).length;
+    box.innerHTML = `<div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Sale</th><th>Tài khoản</th><th class="num">Số shop</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><b>${esc(r.saleName)}</b></td><td>${r.isNew ? `<span class="pill today">Mới: ${esc(r.un)}</span>` : `<span class="mono">${esc(r.un)}</span>`}</td><td class="num">${r.shops.length}</td></tr>`).join('')}</tbody></table></div>
+      ${nNew ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" class="chk" id="scu" ${S.shopCreate ? 'checked' : ''}> Tạo ${nNew} tài khoản sale mới, mật khẩu
+        <input type="text" id="spw" value="${esc(S.shopPw)}" style="width:120px;min-height:32px"></label>` : ''}
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="sgo" ${nNew && !S.shopCreate ? 'disabled' : ''}>Lưu shop cho ${rows.length} sale</button><span class="muted small" id="sprog" style="align-self:center"></span></div>`;
+    if ($('#scu')) $('#scu').onchange = e => { S.shopCreate = e.target.checked; shopPreview(); };
+    if ($('#spw')) $('#spw').oninput = e => { S.shopPw = e.target.value; };
+    $('#sgo').onclick = async () => {
+      if (nNew && (S.shopPw || '').length < 6) return toast('Mật khẩu tối thiểu 6 ký tự', { error: true });
+      $('#sgo').disabled = true;
+      try {
+        for (const r of rows) {
+          $('#sprog').textContent = `Đang lưu ${r.saleName}…`;
+          if (r.isNew) await Api.saveUser({ username: r.un, full_name: r.saleName, role: 'sale', password: S.shopPw, active: true });
+          await Api.shopsSet(r.un, r.shops);
+        }
+        S.shopTxt = ''; toast(`Đã lưu shop cho ${rows.length} sale`); pmhAdmin();
+      } catch (e) { fail(e); $('#sgo').disabled = false; $('#sprog').textContent = ''; }
+    };
   }
 
   /* ================= SALE ================= */
