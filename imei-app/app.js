@@ -74,7 +74,7 @@
   const ICON_IMEI = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#0a7d55"/><rect x="14" y="9" width="12" height="22" rx="2.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M16.6 20.2l2.4 2.4 4.4-4.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const MODS = [['mwg', ICON_MWG, 'MWG'], ['imei', ICON_IMEI, 'Chấm IMEI']];
   const S = {
-    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: ls.get('app_mod') === 'imei' ? 'imei' : 'mwg', mwgTab: 'so-lieu',
+    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: ls.get('app_mod') === 'imei' ? 'imei' : 'mwg', mwgTab: 'thi-phan',
     tab: 'overview', f: { from: monthStart(), to: monthEnd(), sale: '', st: '', q: '' },
     all: [], users: [], showN: 200, sel: new Set(), imp: null,
   };
@@ -266,8 +266,8 @@
   const SALE_HEAD = ['sale', 'tensale', 'masale', 'nhanvien', 'tennhanvien', 'nv', 'tennv', 'manv', 'hoten', 'hovaten', 'nvban', 'nhanvienban',
     'salephutrach', 'phutrach', 'pg', 'tenpg', 'nvbaoso', 'username', 'taikhoan'];
   function renderMWG() {
-    const T = Object.entries(MWG_KINDS).map(([k, v]) => [k, `${v.icon} ${v.title}`]).concat([['thi-phan', '📈 Thị phần']]);
-    if (!MWG_KINDS[S.mwgTab] && S.mwgTab !== 'thi-phan') S.mwgTab = 'so-lieu';
+    const T = [['thi-phan', '📈 Thị phần'], ['pmh', `${MWG_KINDS.pmh.icon} ${MWG_KINDS.pmh.title}`]];
+    if (!T.some(([k]) => k === S.mwgTab)) S.mwgTab = 'thi-phan';
     $('#main').innerHTML = `<div class="tabs" id="mt">${T.map(([k, t]) => `<button class="tab${S.mwgTab === k ? ' on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="mb2"><div class="boot">Đang tải…</div></div>`;
     $$('#mt .tab').forEach(b => b.onclick = () => { S.mwgTab = b.dataset.t; renderMWG(); });
     if (S.mwgTab === 'thi-phan') return thiPhan();
