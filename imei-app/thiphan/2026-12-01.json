@@ -3,6 +3,71 @@
  "note": "Số máy quy đổi từ bảng share MWG. Topzone (13 máy Apple) có trong KV và tỉnh, không tính vào Team/Sale.",
  "sections": [
   {
+   "title": "Team Trần Tuấn Hưng",
+   "label": "Sale",
+   "rows": [
+    {
+     "name": "Team Trần Tuấn Hưng",
+     "kind": "team",
+     "c": [
+      16,
+      34,
+      17,
+      18,
+      13,
+      3,
+      2,
+      2
+     ]
+    },
+    {
+     "name": "Trần Thị Linh",
+     "kind": "sub",
+     "c": [
+      7,
+      13,
+      8,
+      5,
+      1,
+      2,
+      1,
+      1
+     ],
+     "sale": "Trần Thị Linh"
+    },
+    {
+     "name": "Nguyễn Thạc Tùng",
+     "kind": "sub",
+     "c": [
+      3,
+      13,
+      5,
+      4,
+      4,
+      0,
+      0,
+      0
+     ],
+     "sale": "Nguyễn Thạc Tùng"
+    },
+    {
+     "name": "Nguyễn Thế Anh",
+     "kind": "sub",
+     "c": [
+      6,
+      8,
+      4,
+      9,
+      8,
+      1,
+      1,
+      1
+     ],
+     "sale": "Nguyễn Thế Anh"
+    }
+   ]
+  },
+  {
    "title": "Theo phạm vi quản lý",
    "label": "Phạm vi",
    "rows": [
@@ -102,8 +167,7 @@
       2,
       1,
       1
-     ],
-     "sale": "Trần Thị Linh"
+     ]
     },
     {
      "name": "Nguyễn Thạc Tùng",
@@ -117,8 +181,7 @@
       0,
       0,
       0
-     ],
-     "sale": "Nguyễn Thạc Tùng"
+     ]
     },
     {
      "name": "Nguyễn Thế Anh",
@@ -132,8 +195,7 @@
       1,
       1,
       1
-     ],
-     "sale": "Nguyễn Thế Anh"
+     ]
     },
     {
      "name": "Team Phan Đình Quyền",
