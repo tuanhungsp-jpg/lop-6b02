@@ -937,6 +937,31 @@ begin
 end $$;
 grant execute on function public.admin_pmh_reset(text, bigint[]) to anon;
 
+-- Sale xuất PMH theo hạn mức: chọn kênh + loại PMH + shop → máy chủ lấy 1 mã còn trống,
+-- tính là đã sử dụng (giảm hạn mức) và trả về mã đầy đủ để sao chép
+create or replace function public.pmh_export(p_token text, p_channel text, p_name text, p_shop text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users; p public.pmh; ch text := case when p_channel = 'other' then 'other' else 'mwg' end; canon text;
+begin
+  u := _auth(p_token);
+  select name into canon from mwg_shops where sale_username = u.username and channel = ch
+     and _shop_key(name) = _shop_key(p_shop) and (ch = 'other' or _pmh_shop_ok(name)) limit 1;
+  if canon is null then raise exception 'Shop không nằm trong danh sách shop PMH được phân công cho bạn'; end if;
+  -- ưu tiên phiếu quản lý đã gán đúng shop này, sau đó phiếu chưa gán shop; ngày giao cũ trước
+  select * into p from pmh
+   where sale_username = u.username and channel = ch and not used and not pg_sent
+     and (assign_date <= _vn_today() or open_early)
+     and coalesce(name, '') = coalesce(p_name, '')
+     and (not shop_admin or _shop_key(shop) = _shop_key(canon))
+   order by (shop_admin and _shop_key(shop) = _shop_key(canon)) desc, assign_date, id
+   limit 1 for update skip locked;
+  if p.id is null then raise exception 'Hết hạn mức PMH này (hoặc các PMH còn lại đã được quản lý gán cho shop khác)'; end if;
+  update pmh set shop = canon, shop_at = now(), pg_sent = true, pg_at = now(), used = true, used_at = now(), used_by = u.username
+   where id = p.id returning * into p;
+  return _pmh_json(p);
+end $$;
+grant execute on function public.pmh_export(text, text, text, text) to anon;
+
 -- Quản lý mở sớm / khoá lại PMH chưa đến ngày giao
 create or replace function public.admin_pmh_open(p_token text, p_ids bigint[], p_open boolean) returns int
 language plpgsql security definer set search_path = public as $$
@@ -971,5 +996,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-f')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-g')
 on conflict (key) do update set value = excluded.value;

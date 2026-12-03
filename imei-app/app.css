@@ -206,3 +206,14 @@ h3 .chb { height: 24px; min-width: 0; font-size: 12px; vertical-align: 2px; }
 .pg-note .btn { min-height: 26px; padding: 2px 8px; font-size: 12px; }
 .copied { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 6px 0 10px; white-space: pre-wrap; font: 15px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .item.pmh .pg-btn { min-height: 40px; padding: 8px 14px; white-space: nowrap; }
+/* Hạn mức PMH của sale */
+.quota-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.quota-total { margin-left: auto; font-size: 14px; }
+.quota-total b { font-size: 22px; color: var(--brand); }
+.quota-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.quota-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.quota-left { text-align: center; line-height: 1.1; min-width: 56px; }
+.quota-left b { display: block; font-size: 26px; color: var(--ok); }
+.quota-left.zero b { color: var(--muted); }
+.quota-row .btn { flex: 0 0 auto; }
+@media (max-width: 480px) { .quota-row { flex-wrap: wrap; } .quota-row .btn { width: 100%; } }

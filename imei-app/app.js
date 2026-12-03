@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-03-f';
+  const SCHEMA = '2026-12-03-g';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -493,9 +493,9 @@
   const shopKey = v => cleanName(v).toLowerCase();
   const pmhShopOk = name => { const pl = S.pmhShopList || []; return !pl.length || pl.some(x => shopKey(x) === shopKey(name)); };
   /* Kênh PMH: MWG (TGD · ĐMX) và OTHER (shop ngoài MWG) — tách riêng, không lẫn nhau */
-  const PMH_CH = [['mwg', 'MWG', 'TGD · ĐMX'], ['other', 'OTHER', 'Shop ngoài MWG']];
+  const PMH_CH = [['mwg', 'MWG', 'TGD · ĐMX'], ['other', 'CPS', 'Shop ngoài MWG']];
   const chOf = x => (x && x.channel) === 'other' ? 'other' : 'mwg';
-  const chName = c => c === 'other' ? 'OTHER' : 'MWG';
+  const chName = c => c === 'other' ? 'CPS' : 'MWG';
   const isMwgShop = n => { const k = norm(n); return /^(tgdd?|dmx|dmm|topzone)/.test(k) || /thegioididong|dienmayxanh|topzone/.test(k); };
   const chShopOk = (s, c) => chOf(s) === c && (c === 'other' || pmhShopOk(s.name));
   if (!S.pmhCh) S.pmhCh = ls.get('pmh_ch') === 'other' ? 'other' : 'mwg';
@@ -506,102 +506,85 @@
     $$('#pch [data-ch]').forEach(b => b.onclick = () => { if (S.pmhCh === b.dataset.ch) return; S.pmhCh = b.dataset.ch; ls.set('pmh_ch', S.pmhCh); onPick(); });
   }
 
-  /* ---- Sale: chọn shop → Gửi PG (xác nhận → sao chép, tính là đã dùng) ---- */
+  /* ---- Sale: hạn mức PMH theo kênh (MWG · CPS) → Xuất PMH (chọn shop, xác nhận → trừ hạn mức, sao chép mã) ---- */
   const isSent = p => !!(p.pg_sent || p.used);
   const pmhText = p => [p.code, p.name, p.shop ? `Shop: ${p.shop}` : ''].filter(Boolean).join('\n');
   async function pmhSale() {
     let d;
     try { d = await Api.pmhMy(); } catch (e) { return pmhLive() && mwgErr(e); }
     if (!pmhLive()) return;
-    S.pmhMine = d; S.pmhView = S.pmhView || 'unused'; S.pmhQ = S.pmhQ || '';
-    $('#mb2').innerHTML = `<div id="pch"></div><div id="psum"></div>
-      <div class="tabs" id="pvt"></div>
-      <div style="margin-top:12px"><input type="search" id="pq" placeholder="Tìm mã PMH, tên, shop…" value="${esc(S.pmhQ)}"></div>
-      <div id="plist"></div>`;
-    $('#pq').oninput = e => { S.pmhQ = e.target.value; pmhSaleList(); };
-    const cnt = { mwg: 0, other: 0 }; for (const p of d.pmh) if (!isSent(p)) cnt[chOf(p)]++;
-    chSeg(Object.fromEntries(Object.entries(cnt).map(([k, n]) => [k, n ? `${n} chưa gửi` : ''])), () => pmhSale());
-    pmhSaleSum(); pmhSaleList();
+    S.pmhMine = d;
+    pmhQuotaRender();
   }
-  function pmhSaleSum() {
-    const L = S.pmhMine.pmh.filter(p => chOf(p) === S.pmhCh), unsent = L.filter(p => !isSent(p)), noShop = unsent.filter(p => !p.shop).length, sent = L.length - unsent.length;
-    const shopsCh = S.pmhMine.shops.filter(s => chOf(s) === S.pmhCh);
-    $('#psum').innerHTML = `${noShop ? `<div class="alert mid"><span>🎟️</span><div><b>${noShop} PMH ${chName(S.pmhCh)} chưa chọn shop</b> — chọn shop rồi bấm <b>Gửi PG</b>.</div></div>` : ''}
-      ${shopsCh.length || !unsent.length ? '' : `<div class="alert bad"><span>⚠️</span><div>Bạn chưa được phân shop ${chName(S.pmhCh)} áp dụng PMH — liên hệ quản lý để được phân shop.</div></div>`}
-      <div class="stats"><div class="stat"><b>${L.length}</b><span>PMH được giao</span></div>
-        <div class="stat today"><b>${noShop}</b><span>Chưa chọn shop</span></div>
-        <div class="stat next"><b>${unsent.length}</b><span>Chưa gửi PG</span></div>
-        <div class="stat done"><b>${sent}</b><span>Đã gửi PG (60 ngày)</span></div></div>`;
-    const T = [['unused', 'Chưa gửi PG'], ['used', 'Đã gửi PG'], ['all', 'Tất cả']];
-    $('#pvt').innerHTML = T.map(([k, t]) => `<button class="tab${S.pmhView === k ? ' on' : ''}" data-v="${k}">${t}</button>`).join('');
-    $$('#pvt .tab').forEach(b => b.onclick = () => { S.pmhView = b.dataset.v; pmhSaleSum(); pmhSaleList(); });
-  }
-  function pmhSaleList() {
-    const q = norm(S.pmhQ), shops = S.pmhMine.shops.filter(s => chOf(s) === S.pmhCh);
-    const list = S.pmhMine.pmh.filter(p => chOf(p) === S.pmhCh && (S.pmhView === 'all' || (S.pmhView === 'used') === isSent(p))
-      && (!q || norm(p.code + ' ' + (p.name || '') + ' ' + (p.shop || '')).includes(q)));
-    if (!list.length) { $('#plist').innerHTML = `<div class="empty">${q ? 'Không tìm thấy.' : S.pmhView === 'used' ? `Chưa gửi PG PMH ${chName(S.pmhCh)} nào.` : `Không còn PMH ${chName(S.pmhCh)} chưa gửi PG.`}</div>`; return; }
-    const near = (a, b) => Math.abs(dayDiff(a)) - Math.abs(dayDiff(b)) || dayDiff(a) - dayDiff(b);
-    const byDate = new Map(); for (const p of list.slice().sort((a, b) => near(a.date, b.date) || a.id - b.id)) { if (!byDate.has(p.date)) byDate.set(p.date, []); byDate.get(p.date).push(p); }
-    const opts = p => `<option value="">${shops.length ? '— Chọn shop —' : '— Chưa được phân shop —'}</option>` + shops.map(s => `<option value="${esc(s.name)}" ${p.shop === s.name ? 'selected' : ''}>${esc(shopLabel(s))}</option>`).join('')
-      + (p.shop && !shops.some(s => s.name === p.shop) ? `<option value="${esc(p.shop)}" selected>${esc(p.shop)}</option>` : '');
+  function pmhQuotaRender() {
+    const d = S.pmhMine, box = $('#mb2'); if (!box) return;
     let h = '';
-    for (const [d, items] of byDate) {
-      const fut = dayDiff(d) > 0;
-      h += `<section class="day"><div class="day-h"><h2>Giao ${wd(d)}, ${fmtDate(d)}</h2>${fut ? '<span class="pill done">🔓 Quản lý đã mở sớm</span>' : ''}<span class="muted small">${items.filter(isSent).length}/${items.length} đã gửi PG</span></div><div class="shop">`;
-      for (const p of items) {
-        const sent = isSent(p);
-        const shopHtml = sent ? `<div class="locked-shop">🏪 <b>${esc(p.shop || '—')}</b></div>`
-          : p.shop_admin ? `<div class="locked-shop">🔒 <b>${esc(p.shop)}</b> <span class="small muted">· quản lý đã gán</span></div>`
-          : `<select data-shop="${p.id}" aria-label="Shop sử dụng PMH ${esc(p.code)}" ${shops.length ? '' : 'disabled'}>${opts(p)}</select>`;
-        h += `<div class="item pmh${sent ? ' is-done' : ''}" data-id="${p.id}">
-          <div class="info"><div class="mono">${esc(p.code)}</div><div class="muted small">${esc(p.name || '')}</div>
-            ${sent ? `<div class="pg-note"><span class="pill done">📤 Đã gửi PG ${fmtTime(p.pg_at || p.used_at)}</span></div>` : ''}
-            <div class="pmh-shop">${shopHtml}</div></div>
-          ${sent ? `<button type="button" class="btn sm" data-recopy="${p.id}">Sao chép lại</button>`
-            : `<button type="button" class="btn primary sm pg-btn" data-send="${p.id}">📤 Gửi PG</button>`}</div>`;
+    for (const [ch, title, sub] of PMH_CH) {
+      const L = d.pmh.filter(p => chOf(p) === ch);
+      const shops = d.shops.filter(s => chOf(s) === ch);
+      // hạn mức theo loại PMH (tên PMH)
+      const types = new Map();
+      for (const p of L) {
+        const k = p.name || 'PMH';
+        if (!types.has(k)) types.set(k, { name: p.name || '', left: 0, used: 0 });
+        isSent(p) ? types.get(k).used++ : types.get(k).left++;
       }
-      h += '</div></section>';
+      const left = [...types.values()].reduce((n, t) => n + t.left, 0);
+      h += `<div class="card quota"><div class="quota-h"><span class="chb ${ch}">${title}</span><span class="muted small">${sub}</span>
+          <span class="quota-total"><b>${left}</b> PMH còn lại</span></div>
+        ${types.size ? [...types.values()].map(t => `<div class="quota-row">
+            <div class="quota-name"><b>${esc(t.name || 'PMH')}</b><span class="small muted">Đã xuất ${t.used} / được cấp ${t.left + t.used}</span></div>
+            <div class="quota-left${t.left ? '' : ' zero'}"><b>${t.left}</b><span class="small">còn lại</span></div>
+            <button class="btn primary" data-export="${ch}" data-name="${esc(t.name)}" ${t.left && shops.length ? '' : 'disabled'}>📤 Xuất PMH</button>
+          </div>`).join('') : `<div class="empty" style="padding:18px">Chưa được cấp hạn mức PMH ${title}.</div>`}
+        ${types.size && !shops.length ? `<div class="alert bad"><span>⚠️</span><div>Bạn chưa được phân shop ${title} áp dụng PMH — liên hệ quản lý.</div></div>` : ''}
+      </div>`;
     }
-    $('#plist').innerHTML = h;
-    $$('#plist [data-send]').forEach(b => b.onclick = () => pmhSend(+b.dataset.send));
-    $$('#plist [data-recopy]').forEach(b => b.onclick = () => { const p = S.pmhMine.pmh.find(x => x.id === +b.dataset.recopy); if (p) copy(pmhText(p)); });
-    $$('#plist [data-shop]').forEach(el => el.onchange = () => pmhSave(+el.dataset.shop, el.value));
+    // Lịch sử xuất gần đây
+    const sent = d.pmh.filter(isSent).sort((a, b) => String(b.pg_at || b.used_at).localeCompare(String(a.pg_at || a.used_at)));
+    h += `<div class="card"><h3>Đã xuất gần đây (${sent.length})</h3>${sent.length ? `<div class="tbl-wrap"><table><thead><tr><th>Kênh</th><th>Mã PMH</th><th>Loại</th><th>Shop</th><th>Lúc xuất</th><th></th></tr></thead><tbody>
+      ${sent.slice(0, 50).map(p => `<tr><td><span class="chb ${chOf(p)}" style="height:22px;min-width:0;font-size:11px">${chName(chOf(p))}</span></td><td class="mono">${esc(p.code)}</td><td>${esc(p.name || '')}</td>
+        <td>${esc(p.shop || '')}</td><td class="small muted">${fmtTime(p.pg_at || p.used_at)}</td><td><button class="btn sm" data-recopy="${p.id}">Sao chép</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty" style="padding:18px">Chưa xuất PMH nào.</div>'}</div>`;
+    box.innerHTML = h;
+    $$('#mb2 [data-export]').forEach(b => b.onclick = () => pmhExport(b.dataset.export, b.dataset.name));
+    $$('#mb2 [data-recopy]').forEach(b => b.onclick = () => { const p = S.pmhMine.pmh.find(x => x.id === +b.dataset.recopy); if (p) copy(pmhText(p)); });
   }
-  /* Gửi PG: xác nhận → máy chủ ghi đã dùng + trả mã đầy đủ → sao chép */
-  function pmhSend(id) {
-    const p = S.pmhMine.pmh.find(x => x.id === id); if (!p) return;
-    if (!p.shop) { toast('Chọn shop trước khi gửi PG', { error: true }); const el = $(`[data-shop="${id}"]`); if (el) el.focus(); return; }
-    modal(`<h3>Xác nhận gửi PMH cho PG?</h3>
-      <pre class="copied">${esc(pmhText(p))}</pre>
-      <p class="muted small">Bấm <b>Xác nhận gửi PG</b>: phiếu được tính <b>ĐÃ SỬ DỤNG</b>, mã đầy đủ hiện ra và được <b>sao chép</b> để dán gửi PG. Sau khi gửi, chỉ quản lý mới đặt lại được.</p>
-      <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>📤 Xác nhận gửi PG</button></div>`, (m, close) => {
+  function pmhExport(ch, name) {
+    const d = S.pmhMine, shops = d.shops.filter(s => chOf(s) === ch);
+    const left = d.pmh.filter(p => chOf(p) === ch && !isSent(p) && (p.name || '') === name).length;
+    const last = ls.get('pmh_last_shop_' + ch) || '';
+    modal(`<h3>Xuất PMH <span class="chb ${ch}">${chName(ch)}</span></h3>
+      <p><b>${esc(name || 'PMH')}</b> · còn <b>${left}</b></p>
+      <label class="f" for="xshop">Shop xuất PMH *</label>
+      <select id="xshop"><option value="">— Chọn shop —</option>${shops.map(s => `<option value="${esc(s.name)}" ${s.name === last ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+      <p class="muted small">Bấm <b>Xác nhận xuất</b>: hạn mức giảm 1, mã PMH được <b>tính là đã sử dụng</b> và sao chép (mã + loại PMH + shop) để gửi PG.</p>
+      <div class="err" id="xerr"></div>
+      <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>📤 Xác nhận xuất</button></div>`, (m, close) => {
       m.querySelector('[data-x]').onclick = close;
       m.querySelector('[data-ok]').onclick = async () => {
-        const ok = m.querySelector('[data-ok]'); ok.disabled = true; ok.textContent = 'Đang gửi…';
-        let r;
-        try { r = await Api.pmhPg(id, true); } catch (e) { close(); fail(e); return; }
-        Object.assign(p, r, { masked: false });
+        const shop = $('#xshop', m).value;
+        if (!shop) { $('#xerr', m).textContent = 'Chọn shop xuất PMH'; return; }
+        const ok = m.querySelector('[data-ok]'); ok.disabled = true; ok.textContent = 'Đang xuất…';
+        let p;
+        try { p = await Api.pmhExport(ch, name, shop); }
+        catch (e) { $('#xerr', m).textContent = e.message; ok.disabled = false; ok.textContent = '📤 Xác nhận xuất'; return; }
+        ls.set('pmh_last_shop_' + ch, shop);
         close();
+        // cập nhật hạn mức tại chỗ: thay 1 phiếu chưa dùng bằng phiếu vừa xuất
+        const i = S.pmhMine.pmh.findIndex(x => x.id === p.id);
+        if (i >= 0) S.pmhMine.pmh[i] = p; else S.pmhMine.pmh.push(p);
         const text = pmhText(p);
         await copy(text);
-        // Hiện lại nội dung + nút sao chép (phòng điện thoại chặn sao chép tự động)
-        modal(`<h3>✅ Đã gửi PG</h3><p>Nội dung đã được sao chép — mở Zalo và dán (giữ ô chat → Dán) để gửi PG:</p>
+        modal(`<h3>✅ Đã xuất PMH</h3><p>Nội dung đã được sao chép — mở Zalo và dán (giữ ô chat → Dán) để gửi PG:</p>
           <pre class="copied">${esc(text)}</pre>
           <div class="acts"><button class="btn" data-cp>Sao chép lại</button><button class="btn primary" data-x>Xong</button></div>`, (m2, close2) => {
           m2.querySelector('[data-cp]').onclick = () => copy(text);
           m2.querySelector('[data-x]').onclick = close2;
         });
-        pmhSaleSum(); pmhSaleList();
-        const cnt = { mwg: 0, other: 0 }; for (const x of S.pmhMine.pmh) if (!isSent(x)) cnt[chOf(x)]++;
-        chSeg(Object.fromEntries(Object.entries(cnt).map(([k, n]) => [k, n ? `${n} chưa gửi` : ''])), () => pmhSale());
+        pmhQuotaRender();
       };
     });
-  }
-  async function pmhSave(id, shop) {
-    const p = S.pmhMine.pmh.find(x => x.id === id);
-    try { Object.assign(p, await Api.pmhUpdate(id, shop, false)); toast(shop ? `Đã chọn shop ${p.shop} cho PMH` : 'Đã bỏ chọn shop'); } catch (e) { fail(e); }
-    pmhSaleSum(); pmhSaleList();
   }
 
   /* ---- Quản lý ---- */

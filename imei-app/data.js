@@ -72,6 +72,7 @@
     pmhPg: (t, id, sent) => rpc('pmh_pg', { p_token: t, p_id: id, p_sent: !!sent }),
     pmhOpen: (t, ids, open) => rpc('admin_pmh_open', { p_token: t, p_ids: ids, p_open: !!open }),
     pmhReset: (t, ids) => rpc('admin_pmh_reset', { p_token: t, p_ids: ids }),
+    pmhExport: (t, ch, name, shop) => rpc('pmh_export', { p_token: t, p_channel: ch, p_name: name || '', p_shop: shop }),
   };
 
   /* ---------------- Dùng thử (localStorage) ---------------- */
@@ -247,7 +248,7 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-03-f'; },
+    async schemaVersion() { return '2026-12-03-g'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();
@@ -256,6 +257,19 @@
         shops: (d.shops || []).filter(s => s.sale === u.username && ((s.channel || 'mwg') === 'other' || pmhOk(d, s.name))).map(s => ({ name: s.name, qty: s.qty, channel: s.channel || 'mwg' })) }));
     },
     async pmhOpen(t, ids, open) { admin(t); const d = load(), s = new Set(ids); let n = 0; for (const p of d.pmh || []) if (s.has(p.id)) { p.open_early = !!open; n++; } save(); return delay(n); },
+    async pmhExport(t, ch, name, shop) {
+      const u = auth(t), d = load(), td = today(); ch = ch === 'other' ? 'other' : 'mwg';
+      const c = (d.shops || []).find(s => s.sale === u.username && (s.channel || 'mwg') === ch && shopKey(s.name) === shopKey(shop) && (ch === 'other' || pmhOk(d, s.name)));
+      if (!c) throw new Error('Shop không nằm trong danh sách shop PMH được phân công cho bạn');
+      const cand = (d.pmh || []).filter(p => p.sale === u.username && (p.channel || 'mwg') === ch && !p.used && !p.pg_sent && (p.date <= td || p.open_early)
+        && (p.name || '') === (name || '') && (!p.shop_admin || shopKey(p.shop) === shopKey(c.name)))
+        .sort((a, b) => (+!!(b.shop_admin && shopKey(b.shop) === shopKey(c.name)) - +!!(a.shop_admin && shopKey(a.shop) === shopKey(c.name))) || a.date.localeCompare(b.date) || a.id - b.id);
+      const p = cand[0];
+      if (!p) throw new Error('Hết hạn mức PMH này (hoặc các PMH còn lại đã được quản lý gán cho shop khác)');
+      const now = new Date().toISOString();
+      Object.assign(p, { shop: c.name, shop_at: now, pg_sent: true, pg_at: now, used: true, used_at: now, used_by: u.username }); save();
+      return delay(clone(p));
+    },
     async pmhReset(t, ids) { admin(t); const d = load(), s = new Set(ids); let n = 0; for (const p of d.pmh || []) if (s.has(p.id)) { Object.assign(p, { pg_sent: false, pg_at: null, used: false, used_at: null, used_by: null }); n++; } save(); return delay(n); },
     async pmhPg(t, id, sent) {
       const u = auth(t), d = load(), p = (d.pmh || []).find(x => x.id === id && (x.sale === u.username || u.role === 'admin'));
@@ -343,6 +357,7 @@
     pmhPg: (id, sent) => call('pmhPg', id, sent),
     pmhOpen: (ids, open) => call('pmhOpen', ids, open),
     pmhReset: ids => call('pmhReset', ids),
+    pmhExport: (ch, name, shop) => call('pmhExport', ch, name, shop),
     resetDemo: () => Local.resetDemo(),
   };
 })();
