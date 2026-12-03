@@ -435,6 +435,9 @@
   /* ================= PMH (phiếu mua hàng) ================= */
   const pmhLive = () => S.mod === 'mwg' && S.mwgTab === 'pmh' && !!$('#mb2');
   const shopLabel = s => s.name;
+  const cleanName = v => String(v == null ? '' : v).normalize('NFC').replace(/[\u00a0\u200b\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  const shopKey = v => cleanName(v).toLowerCase();
+  const pmhShopOk = name => { const pl = S.pmhShopList || []; return !pl.length || pl.some(x => shopKey(x) === shopKey(name)); };
 
   /* ---- Sale: chọn shop + tích đã sử dụng ---- */
   async function pmhSale() {
@@ -500,7 +503,7 @@
 
   /* ---- Quản lý ---- */
   async function pmhAdmin() {
-    try { [S.users, S.shopList, S.pmhShopList] = await Promise.all([Api.users(), Api.shops(), Api.pmhShops()]); } catch (e) { return pmhLive() && mwgErr(e); }
+    try { [S.users, S.shopList, S.pmhShopList] = await Promise.all([Api.users(), Api.shops(), Api.pmhShops().catch(() => [])]); } catch (e) { return pmhLive() && mwgErr(e); }
     if (!pmhLive()) return;
     const T = [['ds', 'Danh sách PMH'], ['giao', 'Giao PMH'], ['shop', 'Shop theo sale']];
     if (!T.some(([k]) => k === S.pmhTab)) S.pmhTab = 'ds';
@@ -534,8 +537,9 @@
         <div class="stat next"><b>${tot.shop}</b><span>Đã điền shop</span></div>
         <div class="stat today"><b>${tot.n - tot.used}</b><span>Chưa sử dụng</span></div>
         <div class="stat done"><b>${tot.used}</b><span>Đã sử dụng (${pct(tot.used, tot.n)}%)</span></div></div>
-      ${bySale.size ? `<div class="card"><h3>Theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th><th class="num">Giao</th><th class="num">Đã điền shop</th><th class="num">Chưa điền shop</th><th class="num">Đã dùng</th><th>Tỉ lệ dùng</th></tr></thead><tbody>
-        ${[...bySale].map(([s, a]) => `<tr class="click" data-ps="${esc(s)}"><td><b>${esc(userName(s))}</b></td><td class="num">${a.n}</td><td class="num">${a.shop}</td><td class="num">${a.n - a.shop || ''}</td><td class="num">${a.used}</td><td>${progHtml(a.used, a.n)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      ${bySale.size ? `<div class="card"><h3>Theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th><th class="num">Giao</th><th class="num">Đã điền shop</th><th class="num">Chưa điền shop</th><th class="num">Đã dùng</th><th>Tỉ lệ dùng</th><th class="num">Shop chọn được</th></tr></thead><tbody>
+        ${[...bySale].map(([s, a]) => `<tr class="click" data-ps="${esc(s)}"><td><b>${esc(userName(s))}</b> <span class="muted small">${esc(s)}</span></td><td class="num">${a.n}</td><td class="num">${a.shop}</td><td class="num">${a.n - a.shop || ''}</td><td class="num">${a.used}</td><td>${progHtml(a.used, a.n)}</td><td class="num">${(n => n ? n : '<span class="pill late">0 — chưa phân shop</span>')((S.shopList || []).filter(x => x.sale === s && pmhShopOk(x.name)).length)}</td></tr>`).join('')}</tbody></table></div>
+        ${[...bySale].some(([s]) => !(S.shopList || []).some(x => x.sale === s && pmhShopOk(x.name))) ? `<div class="alert bad"><span>⚠️</span><div><b>Có sale được giao PMH nhưng không có shop nào để chọn.</b> Vào tab <b>Shop theo sale</b>: kiểm tra shop đã lưu đúng <b>tài khoản</b> này (xem tên đăng nhập bên cạnh tên sale), và shop có nằm trong danh sách <b>Shop áp dụng PMH</b>.</div></div>` : ''}</div>` : ''}
       ${byShop.size ? `<details class="card"><summary style="cursor:pointer"><b>Theo Shop (${byShop.size} shop)</b></summary><div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Shop</th><th>Sale</th><th class="num">PMH gán</th><th class="num">Đã dùng</th></tr></thead><tbody>
         ${[...byShop.values()].sort((a, b) => b.used - a.used || b.n - a.n).map(b => `<tr><td>${esc(b.shop)}</td><td>${esc(userName(b.sale))}</td><td class="num">${b.n}</td><td class="num">${b.used}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
       <div class="card"><div class="row">
@@ -683,10 +687,10 @@
       const m = line.match(/^(\d{1,3})\s*[.)\-:]\s*(.+)$/);
       if (m && cur) {
         // bỏ số trong ngoặc ở cuối, ví dụ "TGD Nguyễn Du (10)" → "TGD Nguyễn Du"
-        const name = m[2].replace(/\s*\(\s*\d+\s*(máy|may)?\s*\)\s*$/i, '').trim();
+        const name = cleanName(m[2]).replace(/\s*\(\s*\d+\s*(máy|may)?\s*\)\s*$/i, '').trim();
         cur.shops.push({ name, qty: null });
       } else if (!m) {
-        cur = { saleName: line.replace(/\([^)]*\)\s*$/, '').replace(/[:：\-]\s*$/, '').trim(), shops: [] }; out.push(cur);
+        cur = { saleName: cleanName(line).replace(/\([^)]*\)\s*$/, '').replace(/[:：\-]\s*$/, '').trim(), shops: [] }; out.push(cur);
       }
     }
     return out.filter(x => x.shops.length && x.saleName);
@@ -694,7 +698,7 @@
   function pmhShops() {
     const bySale = new Map(); for (const s of S.shopList) { if (!bySale.has(s.sale)) bySale.set(s.sale, []); bySale.get(s.sale).push(s); }
     S.shopTxt = S.shopTxt || '';
-    const pl = S.pmhShopList || [], inPl = n => !pl.length || pl.includes(n);
+    const pl = S.pmhShopList || [], inPl = pmhShopOk;
     $('#pab').innerHTML = `<div class="card"><h3>🎟️ Shop áp dụng PMH (${pl.length || 'tất cả'})</h3>
       <p class="muted small" style="margin-top:0">Mỗi dòng 1 shop. Sale chỉ được chọn các shop <b>của mình</b> nằm trong danh sách này. Để trống = dùng toàn bộ shop của sale.</p>
       <textarea id="pls" class="big" style="min-height:160px" spellcheck="false" placeholder="1. TGD 320 Trần Hưng Đạo&#10;2. TGD Nam Sơn&#10;…">${esc(pl.join('\n'))}</textarea>
@@ -715,8 +719,8 @@
     const parsePl = () => {
       const all = S.shopList.map(x => x.name), seen = new Set(), out = [], unknown = [];
       for (const raw of splitLines($('#pls').value)) {
-        const name = raw.trim().replace(/^\d{1,3}\s*[.)\-:]\s*/, '').replace(/\s*\(\s*\d+\s*(máy|may)?\s*\)\s*$/i, '').trim(); if (!name) continue;
-        const canon = all.find(a => norm(a) === norm(name)) || name;   // khớp đúng tên shop đã phân cho sale
+        const name = cleanName(raw).replace(/^\d{1,3}\s*[.)\-:]\s*/, '').replace(/\s*\(\s*\d+\s*(máy|may)?\s*\)\s*$/i, '').trim(); if (!name) continue;
+        const canon = all.find(a => shopKey(a) === shopKey(name)) || all.find(a => norm(a) === norm(name)) || name;   // khớp đúng tên shop đã phân cho sale
         if (seen.has(canon)) continue; seen.add(canon); out.push(canon);
         if (!all.includes(canon)) unknown.push(canon);
       }
@@ -736,7 +740,7 @@
         <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>Lưu</button></div>`, (m, close) => {
         m.querySelector('[data-x]').onclick = close;
         m.querySelector('[data-ok]').onclick = async () => {
-          const shops = splitLines($('#sed', m).value).map(l => l.trim().replace(/^\d{1,3}\s*[.)\-:]\s*/, '').replace(/\s*\(\s*\d+\s*(máy|may)?\s*\)\s*$/i, '').trim()).filter(Boolean).map(name => ({ name, qty: null }));
+          const shops = splitLines($('#sed', m).value).map(l => cleanName(l).replace(/^\d{1,3}\s*[.)\-:]\s*/, '').replace(/\s*\(\s*\d+\s*(máy|may)?\s*\)\s*$/i, '').trim()).filter(Boolean).map(name => ({ name, qty: null }));
           try { await Api.shopsSet(s, shops); close(); toast('Đã lưu danh sách shop'); pmhAdmin(); } catch (e) { fail(e); }
         };
       });

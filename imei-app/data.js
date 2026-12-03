@@ -120,7 +120,8 @@
   const clone = x => JSON.parse(JSON.stringify(x));
   const sortTasks = a => a.sort((x, y) => (x.date + x.sale + (x.shop || '') + x.imei).localeCompare(y.date + y.sale + (y.shop || '') + y.imei));
 
-  const pmhOk = (d, name) => !(d.pmhShops && d.pmhShops.length) || d.pmhShops.includes(String(name).trim());
+  const shopKey = v => String(v == null ? '' : v).normalize('NFC').replace(/[\u00a0\u200b\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const pmhOk = (d, name) => !(d.pmhShops && d.pmhShops.length) || d.pmhShops.some(x => shopKey(x) === shopKey(name));
   const Local = {
     async login(u, p) {
       const d = load(), usr = d.users.find(x => x.username === String(u).trim().toLowerCase() && x.active);
@@ -249,7 +250,7 @@
       const u = auth(t), d = load(), p = (d.pmh || []).find(x => x.id === id && (x.sale === u.username || u.role === 'admin'));
       if (!p) throw new Error('Không tìm thấy PMH');
       shop = (shop || '').trim() || null;
-      if (shop && u.role !== 'admin' && !(d.shops || []).some(s => s.sale === p.sale && s.name === shop && pmhOk(d, s.name))) throw new Error('Shop không nằm trong danh sách shop PMH được phân công cho bạn');
+      if (shop) { const c = (d.shops || []).find(s => s.sale === p.sale && shopKey(s.name) === shopKey(shop) && pmhOk(d, s.name)); if (!c && u.role !== 'admin') throw new Error('Shop không nằm trong danh sách shop PMH được phân công cho bạn'); if (c) shop = c.name; }
       if (used && !shop) throw new Error('Chọn shop trước khi tích đã sử dụng');
       if (used && !p.used && u.role !== 'admin' && p.date > today()) throw new Error('Chưa đến ngày giao PMH, chưa tích đã sử dụng được');
       const now = new Date().toISOString();

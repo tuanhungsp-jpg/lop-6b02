@@ -783,9 +783,15 @@ begin
 end $$;
 
 -- Shop áp dụng PMH (rỗng = mọi shop của sale)
+-- Khoá so sánh tên shop: bỏ dấu cách lạ / thừa, thống nhất kiểu mã hoá chữ có dấu, không phân biệt hoa thường
+create or replace function public._shop_key(t text) returns text
+language sql immutable as $$
+  select lower(trim(regexp_replace(normalize(translate(coalesce(t, ''), chr(160) || chr(8203) || chr(65279), '   '), NFC), '\s+', ' ', 'g')))
+$$;
 create or replace function public._pmh_shop_ok(p_name text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select coalesce((select jsonb_array_length(value::jsonb) = 0 or value::jsonb ? trim(p_name)
+  select coalesce((select jsonb_array_length(value::jsonb) = 0
+                       or exists (select 1 from jsonb_array_elements_text(value::jsonb) x where _shop_key(x) = _shop_key(p_name))
                      from app_settings where key = 'pmh_shops'), true)
 $$;
 create or replace function public.admin_pmh_shops(p_token text, p_list jsonb default null) returns jsonb
@@ -799,7 +805,7 @@ begin
   return coalesce((select value::jsonb from app_settings where key = 'pmh_shops'), '[]'::jsonb);
 end $$;
 grant execute on function public.admin_pmh_shops(text, jsonb) to anon;
-revoke execute on function public._pmh_shop_ok(text) from public, anon, authenticated;
+revoke execute on function public._pmh_shop_ok(text), public._shop_key(text) from public, anon, authenticated;
 
 -- Sale: PMH của mình (chưa dùng: tất cả; đã dùng: 60 ngày gần đây) + danh sách shop của mình
 create or replace function public.pmh_my(p_token text) returns jsonb
@@ -819,14 +825,18 @@ end $$;
 -- Sale điền shop / tích đã dùng (quản lý sửa được mọi phiếu)
 create or replace function public.pmh_update(p_token text, p_id bigint, p_shop text, p_used boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare u public.app_users; p public.pmh;
+declare u public.app_users; p public.pmh; canon text;
 begin
   u := _auth(p_token);
   select * into p from pmh where id = p_id and (sale_username = u.username or u.role = 'admin');
   if p.id is null then raise exception 'Không tìm thấy PMH'; end if;
-  if nullif(trim(p_shop), '') is not null and u.role <> 'admin'
-     and not exists (select 1 from mwg_shops where sale_username = p.sale_username and name = trim(p_shop) and _pmh_shop_ok(name)) then
-    raise exception 'Shop không nằm trong danh sách shop PMH được phân công cho bạn';
+  if nullif(trim(p_shop), '') is not null then
+    -- lấy đúng tên shop đã phân (so sánh mềm)
+    select name into canon from mwg_shops where sale_username = p.sale_username and _shop_key(name) = _shop_key(p_shop) and _pmh_shop_ok(name) limit 1;
+    if canon is null and u.role <> 'admin' then
+      raise exception 'Shop không nằm trong danh sách shop PMH được phân công cho bạn';
+    end if;
+    p_shop := coalesce(canon, trim(p_shop));
   end if;
   if p_used and nullif(trim(p_shop), '') is null then raise exception 'Chọn shop trước khi tích đã sử dụng'; end if;
   if p_used and not p.used and u.role <> 'admin' and p.assign_date > _vn_today() then
