@@ -172,9 +172,12 @@ end $$;
 create or replace function public.admin_import(p_token text, p_rows jsonb, p_default_password text default null, p_batch text default null)
 returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
-declare n_users int := 0; n_ins int := 0; n_upd int := 0;
+declare n_users int := 0; n_ins int := 0; n_upd int := 0; n_over int := 0;
 begin
   perform _admin(p_token);
+  -- Ngày chấm không được sau hạn: ngày active + _deadline_days()
+  select count(*) into n_over from jsonb_array_elements(p_rows) r
+   where nullif(r->>'active_date', '') is not null and (r->>'date')::date > (r->>'active_date')::date + _deadline_days();
 
   if coalesce(p_default_password,'') <> '' then
     insert into app_users(username, full_name, password_hash, role)
@@ -194,6 +197,7 @@ begin
            nullif(trim(r->>'channel'),'') channel, nullif(r->>'active_date','')::date active_date
       from jsonb_array_elements(p_rows) r
      where coalesce(trim(r->>'imei'),'') <> '' and coalesce(trim(r->>'sale'),'') <> ''
+       and (nullif(r->>'active_date', '') is null or (r->>'date')::date <= (r->>'active_date')::date + _deadline_days())
   ), up as (
     insert into imei_tasks(imei, sale_username, task_date, shop, model, note, channel, active_date, batch)
     select imei, sale, d, shop, model, note, channel, active_date, p_batch from src
@@ -204,7 +208,7 @@ begin
   )
   select count(*) filter (where inserted), count(*) filter (where not inserted) into n_ins, n_upd from up;
 
-  return jsonb_build_object('inserted', n_ins, 'updated', n_upd, 'users_created', n_users);
+  return jsonb_build_object('inserted', n_ins, 'updated', n_upd, 'users_created', n_users, 'over', n_over);
 end $$;
 
 create or replace function public.admin_delete_tasks(p_token text, p_ids bigint[]) returns int
@@ -276,6 +280,9 @@ create extension if not exists pg_cron;
 create table if not exists public.app_settings (key text primary key, value text);
 alter table public.app_settings enable row level security;
 revoke all on public.app_settings from anon, authenticated;
+-- Số ngày được chấm sau ngày active (mặc định 6): ngày chấm ≤ ngày active + số ngày này
+create or replace function public._deadline_days() returns int
+language sql stable as $$ select coalesce((select value::int from public.app_settings where key = 'deadline_days'), 6) $$;
 
 create or replace function public._vn_today() returns date language sql stable as $$
   select (now() at time zone 'Asia/Ho_Chi_Minh')::date
@@ -1033,18 +1040,21 @@ grant execute on function public.admin_import_notify(text, text) to anon;
 -- Quản lý đổi ngày chấm cho 1 hoặc nhiều IMEI (bỏ qua IMEI đã có đúng ngày đó → trùng)
 create or replace function public.admin_set_task_date(p_token text, p_ids bigint[], p_date date) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare n int := 0; sk int := 0; i bigint;
+declare n int := 0; sk int := 0; ov int := 0; i bigint;
 begin
   perform _admin(p_token);
   if p_date is null then raise exception 'Chọn ngày chấm mới'; end if;
   foreach i in array p_ids loop
     begin
+      if exists (select 1 from imei_tasks where id = i and active_date is not null and p_date > active_date + _deadline_days()) then
+        ov := ov + 1; continue;
+      end if;
       update imei_tasks set task_date = p_date where id = i and task_date <> p_date;
       if found then n := n + 1; end if;
     exception when unique_violation then sk := sk + 1;
     end;
   end loop;
-  return jsonb_build_object('updated', n, 'skipped', sk);
+  return jsonb_build_object('updated', n, 'skipped', sk, 'over', ov);
 end $$;
 grant execute on function public.admin_set_task_date(text, bigint[], date) to anon;
 
@@ -1070,5 +1080,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-b')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-c')
 on conflict (key) do update set value = excluded.value;

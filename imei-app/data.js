@@ -132,6 +132,7 @@
   const pmhOk = (d, name) => !(d.pmhShops && d.pmhShops.length) || d.pmhShops.some(x => shopKey(x) === shopKey(name));
   // Sale xem PMH: chưa gửi PG → ẩn 4 ký tự cuối
   const saleView = p => p.pg_sent || p.used ? p : Object.assign(p, { masked: true, code: p.code.slice(0, -4) + '****' });
+  const DLD = +cfg.deadlineDays || 6;   // ngày chấm ≤ ngày active + DLD
   const Local = {
     async login(u, p) {
       const d = load(), usr = d.users.find(x => x.username === String(u).trim().toLowerCase() && x.active);
@@ -167,6 +168,8 @@
     },
     async importNotify(t) { admin(t); return delay({ skipped: 'Bản dùng thử không gửi Zalo' }); },
     async importRows(t, rows, pw) {
+      const over = rows.filter(r => r.active_date && r.date > addDays(r.active_date, DLD)).length;
+      rows = rows.filter(r => !(r.active_date && r.date > addDays(r.active_date, DLD)));
       admin(t); const d = load(); let users_created = 0, inserted = 0, updated = 0;
       if (pw) for (const r of rows) {
         const un = r.sale.toLowerCase();
@@ -183,16 +186,17 @@
         if (ex) { Object.assign(ex, v); updated++; }
         else { const n = Object.assign({ id: d.seq++, imei: r.imei, date: r.date, done: false, done_at: null, done_by: null }, v); d.tasks.push(n); idx.set(key, n); inserted++; }
       }
-      save(); return delay({ inserted, updated, users_created });
+      save(); return delay({ inserted, updated, users_created, over });
     },
     async setTaskDate(t, ids, date) {
       admin(t); if (!date) throw new Error('Chọn ngày chấm mới');
-      const d = load(), s = new Set(ids); let updated = 0, skipped = 0;
+      const d = load(), s = new Set(ids); let updated = 0, skipped = 0, over = 0;
       for (const x of d.tasks) if (s.has(x.id) && x.date !== date) {
+        if (x.active_date && date > addDays(x.active_date, DLD)) { over++; continue; }
         if (d.tasks.some(y => y !== x && y.imei === x.imei && y.date === date)) { skipped++; continue; }
         x.date = date; updated++;
       }
-      save(); return delay({ updated, skipped });
+      save(); return delay({ updated, skipped, over });
     },
     async deleteTasks(t, ids) {
       admin(t); const d = load(), set = new Set(ids), before = d.tasks.length;
@@ -261,7 +265,7 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-04-b'; },
+    async schemaVersion() { return '2026-12-04-c'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();

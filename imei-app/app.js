@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-04-b';
+  const SCHEMA = '2026-12-04-c';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -1308,15 +1308,18 @@
     const first = S.all.find(t => t.id === ids[0]);
     modal(`<h3>Sửa ngày chấm</h3>
       <p>${ids.length === 1 ? `IMEI <b class="mono">${esc(first.imei)}</b> · ${esc(userName(first.sale))} · đang chấm ngày <b>${fmtDate(first.date)}</b>` : `<b>${ids.length}</b> IMEI đã chọn`}</p>
-      <label class="f" for="nd">Ngày chấm mới</label><input type="date" id="nd" value="${first ? first.date : Api.today()}">
+      <label class="f" for="nd">Ngày chấm mới</label><input type="date" id="nd" value="${first ? first.date : Api.today()}" ${ids.length === 1 && first && first.active_date ? `max="${Api.addDays(first.active_date, DL)}"` : ''}>
+      ${ids.length === 1 && first && first.active_date ? `<p class="muted small">Active ${fmtDate(first.active_date)} → ngày chấm muộn nhất: <b>${fmtDate(Api.addDays(first.active_date, DL))}</b></p>` : `<p class="muted small">Ngày chấm không được sau ngày active + ${DL} ngày.</p>`}
       <div class="err" id="nde"></div>
       <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>Lưu ngày mới</button></div>`, (m, close) => {
       m.querySelector('[data-x]').onclick = close;
       m.querySelector('[data-ok]').onclick = async () => {
         const d = $('#nd', m).value; if (!d) { $('#nde', m).textContent = 'Chọn ngày chấm mới'; return; }
+        const over = ids.map(id => S.all.find(t => t.id === id)).filter(t => t && t.active_date && d > Api.addDays(t.active_date, DL));
+        if (over.length === ids.length) { $('#nde', m).textContent = `Ngày chấm không được sau hạn: ngày active + ${DL} ngày${over.length === 1 ? ` (hạn chót ${fmtDate(Api.addDays(over[0].active_date, DL))})` : ''}.`; return; }
         try {
           const r = await Api.setTaskDate(ids, d); close();
-          toast(`Đã đổi ngày chấm ${r.updated} IMEI sang ${fmtDate(d)}${r.skipped ? ` · bỏ qua ${r.skipped} IMEI đã có lịch ngày đó` : ''}`, { ms: 5000 });
+          toast(`Đã đổi ngày chấm ${r.updated} IMEI sang ${fmtDate(d)}${r.skipped ? ` · bỏ qua ${r.skipped} IMEI đã có lịch ngày đó` : ''}${r.over ? ` · bỏ qua ${r.over} IMEI vượt hạn active + ${DL}` : ''}`, { ms: 6000 });
           if (d < S.f.from || d > S.f.to) setMonth(ym(d));
           loadAdmin();
         } catch (e) { $('#nde', m).textContent = e.message; }
@@ -1414,13 +1417,15 @@
       if (!imei) return errors.push(`Dòng ${line}: thiếu IMEI`);
       if (!sale) return errors.push(`Dòng ${line}: thiếu Sale (IMEI ${imei})`);
       if (!date) return errors.push(`Dòng ${line}: ngày không hợp lệ “${map.date >= 0 ? r[map.date] : ''}”`);
+      const act = map.active >= 0 ? parseDate(r[map.active]) : null;
+      if (act && date > Api.addDays(act, DL)) return errors.push(`Dòng ${line}: IMEI ${imei} ngày chấm ${fmtDate(date)} vượt hạn (active ${fmtDate(act)} + ${DL} ngày = ${fmtDate(Api.addDays(act, DL))})`);
       const key = imei + '|' + date;
       if (seen.has(key)) { dup++; return; }
       seen.add(key);
       if (!/^\d{15}$/.test(imei)) odd++;
       const col = k => map[k] >= 0 ? String(r[map[k]]).trim() : '';
       out.push({ imei, sale, sale_name: name || code, date, shop: col('shop'), model: col('model'), note: col('note'), channel: col('channel'),
-        active_date: map.active >= 0 ? parseDate(r[map.active]) : null });
+        active_date: act });
     });
     return { out, errors, dup, odd };
   }
@@ -1529,12 +1534,13 @@
       // Ngày chấm: lấy theo cột dán, trống thì dùng ngày mặc định
       const rawDate = (c.date[i] || '').trim(), date = rawDate ? parseDate(rawDate) : P.defDate;
       if (!date) { errors.push(`Dòng ${line}: ngày chấm không đọc được “${rawDate}”`); continue; }
+      const actRaw = (c.active[i] || '').trim(), act = actRaw ? parseDate(actRaw) : null;
+      if (actRaw && !act) badAct++;
+      if (act && date > Api.addDays(act, DL)) { errors.push(`Dòng ${line}: IMEI ${imei} ngày chấm ${fmtDate(date)} vượt hạn (active ${fmtDate(act)} + ${DL} ngày = ${fmtDate(Api.addDays(act, DL))})`); continue; }
       const key = imei + '|' + date;
       if (seen.has(key)) { dup++; continue; }
       seen.add(key);
       if (!/^\d{15}$/.test(imei)) odd++;
-      const actRaw = (c.active[i] || '').trim(), act = actRaw ? parseDate(actRaw) : null;
-      if (actRaw && !act) badAct++;
       out.push({ imei, sale, sale_name: saleName, date, shop: '', model: (c.model[i] || '').trim(), channel: (c.channel[i] || '').trim(), note: '', active_date: act });
     }
     if (badAct) warn.push(`${badAct} ngày active không đọc được (cần dạng 02/12/2026) — sẽ để trống.`);
@@ -1611,7 +1617,7 @@
       for (let i = 0; i < rows.length; i += 1000) {
         $('#prog').textContent = `Đang nhập ${Math.min(i + 1000, rows.length)}/${rows.length}…`;
         const r = await Api.importRows(rows.slice(i, i + 1000), pw, batch);
-        tot.inserted += r.inserted; tot.updated += r.updated; tot.users_created += r.users_created;
+        tot.inserted += r.inserted; tot.updated += r.updated; tot.users_created += r.users_created; tot.over = (tot.over || 0) + (r.over || 0);
       }
       onDone && onDone();
       $('#prog').textContent = 'Đang báo Zalo cho sale…';
@@ -1622,6 +1628,7 @@
       if (!dates.some(d => d >= S.f.from && d <= S.f.to)) setMonth(ym(dates[0]));
       await loadAdmin();
       modal(`<h3>Nhập xong</h3><p>Thêm mới <b>${tot.inserted}</b> IMEI, cập nhật <b>${tot.updated}</b> IMEI.${tot.users_created ? `<br>Tạo mới <b>${tot.users_created}</b> tài khoản sale, mật khẩu: <b class="mono">${esc(pw)}</b>` : ''}</p>
+        ${tot.over ? `<p class="small" style="color:var(--danger)">⛔ Bỏ qua ${tot.over} IMEI có ngày chấm vượt hạn (ngày active + ${DL}).</p>` : ''}
         ${zMsg ? `<p class="small">${zMsg}</p>` : ''}
         ${tot.users_created ? '<p class="muted small">Gửi tên đăng nhập + mật khẩu cho từng sale (xem tab Tài khoản) và nhắc họ đổi mật khẩu.</p>' : ''}
         <div class="acts"><button class="btn primary" data-x>OK</button></div>`, (m, close) => m.querySelector('[data-x]').onclick = close);
