@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-04-c';
+  const SCHEMA = '2026-12-04-d';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -1424,7 +1424,7 @@
       if (!date) return errors.push(`Dòng ${line}: ngày không hợp lệ “${map.date >= 0 ? r[map.date] : ''}”`);
       const act = map.active >= 0 ? parseDate(r[map.active]) : null;
       if (act && date > Api.addDays(act, DL)) return errors.push(`Dòng ${line}: IMEI ${imei} ngày chấm ${fmtDate(date)} vượt hạn (active ${fmtDate(act)} + ${DL} ngày = ${fmtDate(Api.addDays(act, DL))})`);
-      const key = imei + '|' + date;
+      const key = imei;   // mỗi IMEI chỉ 1 dòng
       if (seen.has(key)) { dup++; return; }
       seen.add(key);
       if (!/^\d{15}$/.test(imei)) odd++;
@@ -1542,7 +1542,7 @@
       const actRaw = (c.active[i] || '').trim(), act = actRaw ? parseDate(actRaw) : null;
       if (actRaw && !act) badAct++;
       if (act && date > Api.addDays(act, DL)) { errors.push(`Dòng ${line}: IMEI ${imei} ngày chấm ${fmtDate(date)} vượt hạn (active ${fmtDate(act)} + ${DL} ngày = ${fmtDate(Api.addDays(act, DL))})`); continue; }
-      const key = imei + '|' + date;
+      const key = imei;   // mỗi IMEI chỉ 1 dòng
       if (seen.has(key)) { dup++; continue; }
       seen.add(key);
       if (!/^\d{15}$/.test(imei)) odd++;
@@ -1580,17 +1580,19 @@
   }
   function renderPastePreview() {
     const P = S.paste, res = computePaste();
+    const ex = existingSplit(res.out, () => { if ($('#pprev')) renderPastePreview(); }); res.out = ex.fresh;
     for (const [k] of PCOLS) { const el = $(`[data-cnt="${k}"]`); if (el) el.textContent = res.counts[k] ? `(${res.counts[k]} dòng)` : ''; }
     const saleCount = new Set(res.out.map(r => r.sale)).size, dates = [...new Set(res.out.map(r => r.date))].sort();
-    const nNew = res.newSales.size, ready = res.out.length && (!nNew || P.createUsers);
+    const nNew = res.newSales.size, ready = res.out.length && (!nNew || P.createUsers) && !ex.checking;
     const preview = res.out.slice(0, 10).map(r => Object.assign({ done: false }, r));
     $('#pprev').innerHTML = `<h3>3. Xem trước</h3>
       <div class="stats">
-        <div class="stat done"><b>${res.out.length}</b><span>IMEI hợp lệ</span></div>
+        <div class="stat done"><b>${res.out.length}</b><span>IMEI mới sẽ giao</span></div>
         <div class="stat next"><b>${saleCount}</b><span>Sale · ${dates.length} ngày chấm</span></div>
-        <div class="stat today"><b>${res.dup}</b><span>Trùng (bỏ qua)</span></div>
+        <div class="stat today"><b>${res.dup + ex.existed}</b><span>Trùng: ${res.dup} trong ô dán · ${ex.existed} đã có trên hệ thống</span></div>
         <div class="stat late"><b>${res.errors.length}</b><span>Dòng lỗi (bỏ qua)</span></div>
       </div>
+      ${ex.checking ? '<p class="small muted">⏳ Đang kiểm tra IMEI đã có trên hệ thống…</p>' : ex.existed ? `<div class="alert mid">Bỏ qua <b>${ex.existed}</b> IMEI đã có trên hệ thống — chỉ giao <b>${res.out.length}</b> IMEI mới.</div>` : ''}
       ${res.warn.map(w => `<div class="alert mid">${esc(w)}</div>`).join('')}
       ${res.odd ? `<div class="alert mid">${res.odd} IMEI không đủ 15 chữ số — vẫn nhập, anh kiểm tra lại nếu cần.</div>` : ''}
       ${res.errors.length ? `<div class="alert bad">${res.errors.slice(0, 5).map(esc).join('<br>')}${res.errors.length > 5 ? `<br>… và ${res.errors.length - 5} dòng nữa` : ''}</div>` : ''}
@@ -1615,6 +1617,26 @@
   }
 
   /* --- Gửi dữ liệu lên (dùng chung cho dán nhanh và file) --- */
+  /* IMEI đã có trên hệ thống: tra máy chủ, nhớ tạm để xem trước */
+  const EXIST = new Map();   // imei → true/false
+  let existTimer = null;
+  function existingSplit(out, rerender) {
+    const need = [...new Set(out.map(r => r.imei))].filter(x => !EXIST.has(x));
+    if (need.length) {
+      clearTimeout(existTimer);
+      existTimer = setTimeout(async () => {
+        try {
+          for (let i = 0; i < need.length; i += 2000) {
+            const part = need.slice(i, i + 2000), have = new Set(await Api.existingImeis(part));
+            part.forEach(x => EXIST.set(x, have.has(x)));
+          }
+          rerender();
+        } catch (e) {}
+      }, 350);
+    }
+    const fresh = out.filter(r => EXIST.get(r.imei) !== true), existed = out.length - fresh.length;
+    return { fresh, existed, checking: need.length > 0 };
+  }
   async function runImport(rows, pw, batch, btn, onDone) {
     btn.disabled = true;
     const tot = { inserted: 0, updated: 0, users_created: 0 }, dates = [...new Set(rows.map(r => r.date))].sort();
@@ -1622,9 +1644,10 @@
       for (let i = 0; i < rows.length; i += 1000) {
         $('#prog').textContent = `Đang nhập ${Math.min(i + 1000, rows.length)}/${rows.length}…`;
         const r = await Api.importRows(rows.slice(i, i + 1000), pw, batch);
-        tot.inserted += r.inserted; tot.updated += r.updated; tot.users_created += r.users_created; tot.over = (tot.over || 0) + (r.over || 0);
+        tot.inserted += r.inserted; tot.updated += r.updated; tot.users_created += r.users_created; tot.over = (tot.over || 0) + (r.over || 0); tot.existed = (tot.existed || 0) + (r.existed || 0);
       }
       onDone && onDone();
+      rows.forEach(r => EXIST.set(r.imei, true));
       $('#prog').textContent = 'Đang báo Zalo cho sale…';
       const zn = await Api.importNotify(batch).catch(e => ({ error: e.message }));
       const zMsg = !zn ? '' : zn.error ? `⚠️ Chưa báo được Zalo: ${esc(zn.error)}` : zn.skipped ? `ℹ️ Không báo Zalo: ${esc(zn.skipped)}`
@@ -1632,7 +1655,7 @@
         : `📣 Đã nhắn Zalo cho ${zn.sent.length} sale.${zn.not_linked.length ? ` <span style="color:var(--warn)">${zn.not_linked.length} sale chưa liên kết Zalo: ${zn.not_linked.map(u => esc(userName(u))).join(', ')}</span>` : ''}`;
       if (!dates.some(d => d >= S.f.from && d <= S.f.to)) setMonth(ym(dates[0]));
       await loadAdmin();
-      modal(`<h3>Nhập xong</h3><p>Thêm mới <b>${tot.inserted}</b> IMEI, cập nhật <b>${tot.updated}</b> IMEI.${tot.users_created ? `<br>Tạo mới <b>${tot.users_created}</b> tài khoản sale, mật khẩu: <b class="mono">${esc(pw)}</b>` : ''}</p>
+      modal(`<h3>Nhập xong</h3><p>Thêm mới <b>${tot.inserted}</b> IMEI.${tot.existed ? ` Bỏ qua <b>${tot.existed}</b> IMEI đã có trên hệ thống.` : ''}${tot.users_created ? `<br>Tạo mới <b>${tot.users_created}</b> tài khoản sale, mật khẩu: <b class="mono">${esc(pw)}</b>` : ''}</p>
         ${tot.over ? `<p class="small" style="color:var(--danger)">⛔ Bỏ qua ${tot.over} IMEI có ngày chấm vượt hạn (ngày active + ${DL}).</p>` : ''}
         ${zMsg ? `<p class="small">${zMsg}</p>` : ''}
         ${tot.users_created ? '<p class="muted small">Gửi tên đăng nhập + mật khẩu cho từng sale (xem tab Tài khoản) và nhắc họ đổi mật khẩu.</p>' : ''}
@@ -1707,6 +1730,7 @@
   }
   function renderImpBody() {
     const I = S.imp, { headers, map, rows } = I.data, res = computeImport();
+    const ex = existingSplit(res.out, renderImpBody); res.all = res.out; res.out = ex.fresh;
     const sales = [...new Set(res.out.map(r => r.sale))], nNew = res.newSales.size, dates = [...new Set(res.out.map(r => r.date))].sort();
     const opt = (k) => `<option value="-1">— Không có —</option>` + headers.map((h, i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(h)}</option>`).join('');
     const noSale = map.code < 0 && map.name < 0;
@@ -1720,11 +1744,12 @@
     </div>
     <div class="card"><h3>3. Xem trước</h3>
       <div class="stats">
-        <div class="stat done"><b>${res.out.length}</b><span>Dòng hợp lệ</span></div>
+        <div class="stat done"><b>${res.out.length}</b><span>IMEI mới sẽ nhập</span></div>
         <div class="stat late"><b>${res.errors.length}</b><span>Dòng lỗi (bỏ qua)</span></div>
         <div class="stat next"><b>${sales.length}</b><span>Sale · ${dates.length} ngày</span></div>
-        <div class="stat today"><b>${res.dup}</b><span>Trùng trong file</span></div>
+        <div class="stat today"><b>${res.dup + ex.existed}</b><span>Trùng: ${res.dup} trong file · ${ex.existed} đã có trên hệ thống</span></div>
       </div>
+      ${ex.checking ? '<p class="small muted">⏳ Đang kiểm tra IMEI đã có trên hệ thống…</p>' : ex.existed ? `<div class="alert mid">Bỏ qua <b>${ex.existed}</b> IMEI đã có trên hệ thống — chỉ nhập <b>${res.out.length}</b> IMEI mới.</div>` : ''}
       ${res.odd ? `<div class="alert mid">${res.odd} IMEI không đủ 15 chữ số — vẫn nhập, anh kiểm tra lại nếu cần.</div>` : ''}
       ${res.errors.length ? `<details style="margin-top:10px"><summary class="small">Xem dòng lỗi</summary><div class="small muted">${res.errors.slice(0, 50).map(esc).join('<br>')}${res.errors.length > 50 ? '<br>…' : ''}</div></details>` : ''}
       ${mapperHtml(res.map, true)}
@@ -1734,8 +1759,8 @@
       ${res.out.length ? `<div class="tbl-wrap"><table><thead><tr><th>Ngày</th><th>Sale</th><th>Shop</th><th>IMEI</th><th>Model</th></tr></thead><tbody>
         ${res.out.slice(0, 15).map(r => `<tr><td>${fmtDate(r.date)}</td><td>${esc(r.sale_name)} <span class="muted small">${esc(r.sale)}</span></td><td>${esc(r.shop)}</td><td class="mono">${esc(r.imei)}</td><td>${esc(r.model)}</td></tr>`).join('')}
       </tbody></table></div>${res.out.length > 15 ? `<p class="muted small">… và ${res.out.length - 15} dòng nữa</p>` : ''}` : ''}
-      <div class="row" style="margin-top:14px"><button class="btn primary" id="go" ${res.out.length && !res.unmapped ? '' : 'disabled'}>${res.unmapped ? `Gán tài khoản cho ${res.unmapped} dòng ở trên trước` : `Nhập ${res.out.length} IMEI`}</button><button class="btn" id="cancel">Huỷ</button><span class="muted small" id="prog" style="align-self:center"></span></div>
-      <p class="muted small">IMEI đã có cùng ngày sẽ được cập nhật Sale/Shop, giữ nguyên trạng thái đã chấm.</p>
+      <div class="row" style="margin-top:14px"><button class="btn primary" id="go" ${res.out.length && !res.unmapped && !ex.checking ? '' : 'disabled'}>${res.unmapped ? `Gán tài khoản cho ${res.unmapped} dòng ở trên trước` : ex.checking ? 'Đang kiểm tra trùng…' : res.out.length ? `Nhập ${res.out.length} IMEI mới` : 'Không có IMEI mới'}</button><button class="btn" id="cancel">Huỷ</button><span class="muted small" id="prog" style="align-self:center"></span></div>
+      <p class="muted small">IMEI đã có trên hệ thống (bất kỳ ngày chấm nào) sẽ được bỏ qua — chỉ thêm IMEI mới. Muốn đổi ngày chấm IMEI cũ, dùng ✎ ở Danh sách IMEI.</p>
     </div>`;
     if ($('#sh')) $('#sh').onchange = e => { selectSheet(+e.target.value); renderImpBody(); };
     $$('[data-map]').forEach(s => s.onchange = () => { I.data.map[s.dataset.map] = +s.value; renderImpBody(); });

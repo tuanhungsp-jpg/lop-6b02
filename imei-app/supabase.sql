@@ -172,7 +172,7 @@ end $$;
 create or replace function public.admin_import(p_token text, p_rows jsonb, p_default_password text default null, p_batch text default null)
 returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
-declare n_users int := 0; n_ins int := 0; n_upd int := 0; n_over int := 0;
+declare n_users int := 0; n_ins int := 0; n_upd int := 0; n_over int := 0; n_exist int := 0;
 begin
   perform _admin(p_token);
   -- Ngày chấm không được sau hạn: ngày active + _deadline_days()
@@ -191,24 +191,27 @@ begin
   end if;
 
   with src as (
-    select distinct on (trim(r->>'imei'), (r->>'date')::date)
+    -- Lọc trùng: mỗi IMEI chỉ 1 dòng (ngày chấm sớm nhất); IMEI đã có trên hệ thống (bất kỳ ngày nào) → bỏ qua
+    select distinct on (trim(r->>'imei'))
            trim(r->>'imei') imei, lower(trim(r->>'sale')) sale, (r->>'date')::date d,
            nullif(trim(r->>'shop'),'') shop, nullif(trim(r->>'model'),'') model, nullif(trim(r->>'note'),'') note,
            nullif(trim(r->>'channel'),'') channel, nullif(r->>'active_date','')::date active_date
       from jsonb_array_elements(p_rows) r
      where coalesce(trim(r->>'imei'),'') <> '' and coalesce(trim(r->>'sale'),'') <> ''
        and (nullif(r->>'active_date', '') is null or (r->>'date')::date <= (r->>'active_date')::date + _deadline_days())
+       and not exists (select 1 from imei_tasks t where t.imei = trim(r->>'imei'))
+     order by trim(r->>'imei'), (r->>'date')::date
   ), up as (
     insert into imei_tasks(imei, sale_username, task_date, shop, model, note, channel, active_date, batch)
     select imei, sale, d, shop, model, note, channel, active_date, p_batch from src
-    on conflict (imei, task_date) do update
-      set sale_username = excluded.sale_username, shop = excluded.shop, model = excluded.model, note = excluded.note,
-          channel = excluded.channel, active_date = excluded.active_date, batch = excluded.batch
-    returning (xmax = 0) as inserted
+    on conflict (imei, task_date) do nothing
+    returning id
   )
-  select count(*) filter (where inserted), count(*) filter (where not inserted) into n_ins, n_upd from up;
+  select count(*) into n_ins from up;
+  select count(distinct trim(r->>'imei')) into n_exist from jsonb_array_elements(p_rows) r
+   where exists (select 1 from imei_tasks t where t.imei = trim(r->>'imei') and coalesce(t.batch, '') <> coalesce(p_batch, ''));
 
-  return jsonb_build_object('inserted', n_ins, 'updated', n_upd, 'users_created', n_users, 'over', n_over);
+  return jsonb_build_object('inserted', n_ins, 'updated', 0, 'existed', n_exist, 'users_created', n_users, 'over', n_over);
 end $$;
 
 create or replace function public.admin_delete_tasks(p_token text, p_ids bigint[]) returns int
@@ -1058,6 +1061,15 @@ begin
 end $$;
 grant execute on function public.admin_set_task_date(text, bigint[], date) to anon;
 
+-- IMEI nào trong danh sách đã có trên hệ thống (để xem trước khi nhập)
+create or replace function public.admin_existing_imeis(p_token text, p_imeis text[]) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  return coalesce((select jsonb_agg(distinct imei) from imei_tasks where imei = any(p_imeis)), '[]'::jsonb);
+end $$;
+grant execute on function public.admin_existing_imeis(text, text[]) to anon;
+
 -- =====================================================================
 --  SỬA DỮ LIỆU CŨ (chạy lại nhiều lần vẫn an toàn)
 -- =====================================================================
@@ -1080,5 +1092,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-c')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-d')
 on conflict (key) do update set value = excluded.value;

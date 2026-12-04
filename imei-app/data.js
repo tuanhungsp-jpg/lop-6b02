@@ -47,6 +47,7 @@
     adminTasks: (t, f) => rpc('admin_tasks', { p_token: t, p_from: f.from, p_to: f.to, p_sale: f.sale || null }),
     importRows: (t, rows, pw, batch) => rpc('admin_import', { p_token: t, p_rows: rows, p_default_password: pw || null, p_batch: batch }),
     importNotify: (t, batch) => rpc('admin_import_notify', { p_token: t, p_batch: batch }),
+    existingImeis: (t, imeis) => rpc('admin_existing_imeis', { p_token: t, p_imeis: imeis }),
     deleteTasks: (t, ids) => rpc('admin_delete_tasks', { p_token: t, p_ids: ids }),
     setTaskDate: (t, ids, date) => rpc('admin_set_task_date', { p_token: t, p_ids: ids, p_date: date }),
     users: t => rpc('admin_users', { p_token: t }),
@@ -167,7 +168,8 @@
       return delay(clone(sortTasks(load().tasks.filter(x => x.date >= f.from && x.date <= f.to && (!f.sale || x.sale === f.sale)))));
     },
     async importNotify(t) { admin(t); return delay({ skipped: 'Bản dùng thử không gửi Zalo' }); },
-    async importRows(t, rows, pw) {
+    async existingImeis(t, imeis) { admin(t); const s = new Set(imeis); return delay([...new Set(load().tasks.filter(x => s.has(x.imei)).map(x => x.imei))]); },
+    async importRows(t, rows, pw, batch) {
       const over = rows.filter(r => r.active_date && r.date > addDays(r.active_date, DLD)).length;
       rows = rows.filter(r => !(r.active_date && r.date > addDays(r.active_date, DLD)));
       admin(t); const d = load(); let users_created = 0, inserted = 0, updated = 0;
@@ -178,15 +180,16 @@
           users_created++;
         }
       }
-      const idx = new Map(d.tasks.map(x => [x.imei + '|' + x.date, x]));
-      for (const r of rows) {
-        const key = r.imei + '|' + r.date, ex = idx.get(key);
-        const v = { sale: r.sale.toLowerCase(), shop: r.shop || null, model: r.model || null, note: r.note || null,
-          channel: r.channel || null, active_date: r.active_date || null };
-        if (ex) { Object.assign(ex, v); updated++; }
-        else { const n = Object.assign({ id: d.seq++, imei: r.imei, date: r.date, done: false, done_at: null, done_by: null }, v); d.tasks.push(n); idx.set(key, n); inserted++; }
+      // Lọc trùng: IMEI đã có trên hệ thống (bất kỳ ngày nào) → bỏ qua; trong file mỗi IMEI lấy ngày chấm sớm nhất
+      const have = new Set(d.tasks.map(x => x.imei)), existed = new Set();
+      for (const r of rows.slice().sort((a, b) => a.date.localeCompare(b.date))) {
+        if (have.has(r.imei)) { if (!d.tasks.some(x => x.imei === r.imei && x.batch === batch)) existed.add(r.imei); continue; }
+        have.add(r.imei);
+        d.tasks.push({ id: d.seq++, imei: r.imei, date: r.date, done: false, done_at: null, done_by: null, batch,
+          sale: r.sale.toLowerCase(), shop: r.shop || null, model: r.model || null, note: r.note || null, channel: r.channel || null, active_date: r.active_date || null });
+        inserted++;
       }
-      save(); return delay({ inserted, updated, users_created, over });
+      save(); return delay({ inserted, updated, existed: existed.size, users_created, over });
     },
     async setTaskDate(t, ids, date) {
       admin(t); if (!date) throw new Error('Chọn ngày chấm mới');
@@ -265,7 +268,7 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-04-c'; },
+    async schemaVersion() { return '2026-12-04-d'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();
@@ -351,6 +354,7 @@
     adminTasks: f => call('adminTasks', f),
     importRows: (rows, pw, batch) => call('importRows', rows, pw, batch),
     importNotify: batch => call('importNotify', batch),
+    existingImeis: imeis => call('existingImeis', imeis),
     deleteTasks: ids => call('deleteTasks', ids),
     setTaskDate: (ids, date) => call('setTaskDate', ids, date),
     users: () => call('users'),
