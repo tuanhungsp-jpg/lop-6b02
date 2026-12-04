@@ -222,3 +222,7 @@ h3 .chb { height: 24px; min-width: 0; font-size: 12px; vertical-align: 2px; }
 .dl-row:first-child { border-top: 0; }
 .dl-row .mono { font-weight: 600; }
 .dl-row .pill { margin-left: auto; }
+/* IMEI trùng */
+tr.dup-row td { background: var(--danger-soft); color: var(--danger); }
+tr.dup-row td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
+tr.dup-row .mono { font-weight: 700; }

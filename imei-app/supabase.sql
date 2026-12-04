@@ -1070,6 +1070,16 @@ begin
 end $$;
 grant execute on function public.admin_existing_imeis(text, text[]) to anon;
 
+-- Tất cả các dòng của IMEI bị trùng (1 IMEI có từ 2 dòng trở lên, mọi ngày chấm)
+create or replace function public.admin_duplicate_imeis(p_token text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  return coalesce((select jsonb_agg(_task_json(t) order by t.imei, t.task_date, t.id) from imei_tasks t
+                    where t.imei in (select imei from imei_tasks group by imei having count(*) > 1)), '[]'::jsonb);
+end $$;
+grant execute on function public.admin_duplicate_imeis(text) to anon;
+
 -- =====================================================================
 --  SỬA DỮ LIỆU CŨ (chạy lại nhiều lần vẫn an toàn)
 -- =====================================================================
@@ -1092,5 +1102,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-d')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-e')
 on conflict (key) do update set value = excluded.value;

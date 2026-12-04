@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-04-d';
+  const SCHEMA = '2026-12-04-e';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -1153,7 +1153,8 @@
   const userName = un => { const u = S.users.find(x => x.username === un); return u && u.full_name ? u.full_name : un; };
   async function loadAdmin() {
     try {
-      [S.users, S.all, S.group] = await Promise.all([Api.users(), Api.adminTasks(S.f), Api.zaloGroup('status').catch(() => null)]);
+      [S.users, S.all, S.group, S.dupRows] = await Promise.all([Api.users(), Api.adminTasks(S.f), Api.zaloGroup('status').catch(() => null), Api.duplicateImeis().catch(() => [])]);
+      S.dupN = new Map(); for (const t of S.dupRows) S.dupN.set(t.imei, (S.dupN.get(t.imei) || 0) + 1);
       if (S.mod !== 'imei') return;
       S.sel.clear(); renderAdmin();
     } catch (e) { if (S.mod !== 'imei') return; $('#main').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" id="rt">Thử lại</button></div>`; $('#rt').onclick = loadAdmin; }
@@ -1269,6 +1270,8 @@
 
   function filtered() {
     const q = S.f.q.trim().toLowerCase();
+    if (S.f.st === 'dup') return (S.dupRows || []).filter(t => (!S.f.sale || t.sale === S.f.sale)
+      && (!q || (t.imei + ' ' + (t.shop || '') + ' ' + (t.model || '')).toLowerCase().includes(q)));
     return S.all.filter(t => (!S.f.sale || t.sale === S.f.sale) && (!S.f.day || t.date === S.f.day)
       && (!S.f.st || (S.f.st === 'pending' ? !t.done : S.f.st === 'dl' ? (d => !!(d && d.soon))(dlInfo(t)) : status(t) === S.f.st))
       && (!q || (t.imei + ' ' + (t.shop || '') + ' ' + (t.model || '')).toLowerCase().includes(q)));
@@ -1278,7 +1281,7 @@
     if (S.f.sale && !sales.includes(S.f.sale)) sales.unshift(S.f.sale);
     $('#ab').innerHTML = rangeBar() + `<div class="card"><div class="row">
         <div><label class="f">Sale</label><select id="fs"><option value="">Tất cả sale</option>${sales.map(s => `<option value="${esc(s)}" ${S.f.sale === s ? 'selected' : ''}>${esc(userName(s))} (${esc(s)})</option>`).join('')}</select></div>
-        <div><label class="f">Trạng thái</label><select id="fst">${[['', 'Tất cả'], ['pending', 'Chưa chấm'], ['late', 'Quá hạn'], ['today', 'Hôm nay chưa chấm'], ['next', 'Sắp tới'], ['dl', 'Sắp hết hạn active (≤2 ngày)'], ['done', 'Đã chấm']].map(([v, t]) => `<option value="${v}" ${S.f.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div><label class="f">Trạng thái</label><select id="fst">${[['', 'Tất cả'], ['pending', 'Chưa chấm'], ['late', 'Quá hạn'], ['today', 'Hôm nay chưa chấm'], ['next', 'Sắp tới'], ['dl', 'Sắp hết hạn active (≤2 ngày)'], ['done', 'Đã chấm'], ['dup', '⚠️ IMEI trùng (mọi tháng)']].map(([v, t]) => `<option value="${v}" ${S.f.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div><label class="f">Tìm kiếm</label><input type="search" id="fq" placeholder="IMEI, shop, model" value="${esc(S.f.q)}"></div>
       </div>${S.f.day ? `<div style="margin-top:10px" class="chips"><span class="chip">Ngày ${fmtDate(S.f.day)} <button class="btn sm ghost" id="clrDay" aria-label="Bỏ lọc ngày">✕</button></span></div>` : ''}
       <div class="row" style="margin-top:12px">
@@ -1286,7 +1289,9 @@
         <button class="btn danger" id="bDel">Xoá</button><button class="btn primary" id="bExp">Xuất Excel</button>
         <span class="muted small" id="selInfo" style="align-self:center"></span>
       </div></div>
+      ${S.dupN && S.dupN.size ? `<div class="alert bad"><span>⚠️</span><div><b>Có ${S.dupN.size} IMEI bị trùng</b> (${S.dupRows.length} dòng) — các dòng tô đỏ. Lọc ra, tích chọn dòng thừa rồi bấm <b>Xoá</b>.</div>${S.f.st === 'dup' ? '' : '<button class="btn sm" id="goDup">Lọc IMEI trùng</button>'}</div>` : ''}
       <div class="card"><div class="tbl-wrap" id="ltbl"></div></div>`;
+    if ($('#goDup')) $('#goDup').onclick = () => { S.f.st = 'dup'; S.f.day = ''; S.sel.clear(); renderAList(); };
     bindRange();
     $('#fs').onchange = e => { S.f.sale = e.target.value; S.showN = 200; S.sel.clear(); renderATable(); };
     $('#fst').onchange = e => { S.f.st = e.target.value; S.showN = 200; S.sel.clear(); renderATable(); };
@@ -1331,8 +1336,8 @@
     const allSel = list.length && list.every(t => S.sel.has(t.id));
     $('#ltbl').innerHTML = list.length ? `<table><thead><tr><th><input type="checkbox" class="chk" id="sa" ${allSel ? 'checked' : ''} aria-label="Chọn tất cả"></th>
       <th>Ngày chấm</th><th>Sale</th><th>Shop / Kênh</th><th>IMEI</th><th>Model</th><th>Ngày active</th><th>Hạn chấm</th><th>Trạng thái</th><th>Chấm lúc</th></tr></thead><tbody>
-      ${shown.map(t => { const s = status(t); return `<tr><td><input type="checkbox" class="chk" data-id="${t.id}" ${S.sel.has(t.id) ? 'checked' : ''} aria-label="Chọn"></td>
-        <td>${fmtDate(t.date)} <button class="btn sm ghost" data-edate="${t.id}" title="Sửa ngày chấm" aria-label="Sửa ngày chấm">✎</button></td><td>${esc(userName(t.sale))}</td><td>${esc([t.shop, t.channel].filter(Boolean).join(' · '))}</td><td class="mono">${esc(t.imei)}</td><td>${esc(t.model || '')}</td><td>${t.active_date ? fmtDate(t.active_date) : ''}</td><td>${dlPill(t)}</td>
+      ${shown.map(t => { const s = status(t), dn = S.dupN ? S.dupN.get(t.imei) : 0; return `<tr${dn ? ' class="dup-row"' : ''}><td><input type="checkbox" class="chk" data-id="${t.id}" ${S.sel.has(t.id) ? 'checked' : ''} aria-label="Chọn"></td>
+        <td>${fmtDate(t.date)} <button class="btn sm ghost" data-edate="${t.id}" title="Sửa ngày chấm" aria-label="Sửa ngày chấm">✎</button></td><td>${esc(userName(t.sale))}</td><td>${esc([t.shop, t.channel].filter(Boolean).join(' · '))}</td><td class="mono">${esc(t.imei)}${dn ? ` <span class="pill late">Trùng ×${dn}</span>` : ''}</td><td>${esc(t.model || '')}</td><td>${t.active_date ? fmtDate(t.active_date) : ''}</td><td>${dlPill(t)}</td>
         <td><span class="pill ${s}">${STATUS_TXT[s]}</span></td><td class="small muted">${fmtTime(t.done_at)}</td></tr>`; }).join('')}
       </tbody></table>${list.length > shown.length ? `<div style="text-align:center;margin-top:12px"><button class="btn" id="more">Hiện thêm (${list.length - shown.length} dòng nữa)</button></div>` : ''}`
       : '<div class="empty">Không có IMEI phù hợp bộ lọc.</div>';

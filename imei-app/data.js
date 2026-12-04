@@ -48,6 +48,7 @@
     importRows: (t, rows, pw, batch) => rpc('admin_import', { p_token: t, p_rows: rows, p_default_password: pw || null, p_batch: batch }),
     importNotify: (t, batch) => rpc('admin_import_notify', { p_token: t, p_batch: batch }),
     existingImeis: (t, imeis) => rpc('admin_existing_imeis', { p_token: t, p_imeis: imeis }),
+    duplicateImeis: t => rpc('admin_duplicate_imeis', { p_token: t }),
     deleteTasks: (t, ids) => rpc('admin_delete_tasks', { p_token: t, p_ids: ids }),
     setTaskDate: (t, ids, date) => rpc('admin_set_task_date', { p_token: t, p_ids: ids, p_date: date }),
     users: t => rpc('admin_users', { p_token: t }),
@@ -168,6 +169,10 @@
       return delay(clone(sortTasks(load().tasks.filter(x => x.date >= f.from && x.date <= f.to && (!f.sale || x.sale === f.sale)))));
     },
     async importNotify(t) { admin(t); return delay({ skipped: 'Bản dùng thử không gửi Zalo' }); },
+    async duplicateImeis(t) {
+      admin(t); const d = load(), n = new Map(); for (const x of d.tasks) n.set(x.imei, (n.get(x.imei) || 0) + 1);
+      return delay(clone(sortTasks(d.tasks.filter(x => n.get(x.imei) > 1))).sort((a, b) => a.imei.localeCompare(b.imei) || a.date.localeCompare(b.date)));
+    },
     async existingImeis(t, imeis) { admin(t); const s = new Set(imeis); return delay([...new Set(load().tasks.filter(x => s.has(x.imei)).map(x => x.imei))]); },
     async importRows(t, rows, pw, batch) {
       const over = rows.filter(r => r.active_date && r.date > addDays(r.active_date, DLD)).length;
@@ -268,7 +273,7 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-04-d'; },
+    async schemaVersion() { return '2026-12-04-e'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();
@@ -355,6 +360,7 @@
     importRows: (rows, pw, batch) => call('importRows', rows, pw, batch),
     importNotify: batch => call('importNotify', batch),
     existingImeis: imeis => call('existingImeis', imeis),
+    duplicateImeis: () => call('duplicateImeis'),
     deleteTasks: ids => call('deleteTasks', ids),
     setTaskDate: (ids, date) => call('setTaskDate', ids, date),
     users: () => call('users'),
