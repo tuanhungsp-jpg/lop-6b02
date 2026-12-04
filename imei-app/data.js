@@ -46,6 +46,7 @@
     setDone: (t, ids, done) => rpc('sale_set_done', { p_token: t, p_ids: ids, p_done: done }),
     adminTasks: (t, f) => rpc('admin_tasks', { p_token: t, p_from: f.from, p_to: f.to, p_sale: f.sale || null }),
     importRows: (t, rows, pw, batch) => rpc('admin_import', { p_token: t, p_rows: rows, p_default_password: pw || null, p_batch: batch }),
+    importNotify: (t, batch) => rpc('admin_import_notify', { p_token: t, p_batch: batch }),
     deleteTasks: (t, ids) => rpc('admin_delete_tasks', { p_token: t, p_ids: ids }),
     users: t => rpc('admin_users', { p_token: t }),
     saveUser: (t, u) => rpc('admin_save_user', { p_token: t, p_username: u.username, p_full_name: u.full_name,
@@ -163,6 +164,7 @@
       admin(t);
       return delay(clone(sortTasks(load().tasks.filter(x => x.date >= f.from && x.date <= f.to && (!f.sale || x.sale === f.sale)))));
     },
+    async importNotify(t) { admin(t); return delay({ skipped: 'Bản dùng thử không gửi Zalo' }); },
     async importRows(t, rows, pw) {
       admin(t); const d = load(); let users_created = 0, inserted = 0, updated = 0;
       if (pw) for (const r of rows) {
@@ -249,7 +251,7 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-03-h'; },
+    async schemaVersion() { return '2026-12-04-a'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();
@@ -334,6 +336,7 @@
     setDone: (ids, done) => call('setDone', ids, done),
     adminTasks: f => call('adminTasks', f),
     importRows: (rows, pw, batch) => call('importRows', rows, pw, batch),
+    importNotify: batch => call('importNotify', batch),
     deleteTasks: ids => call('deleteTasks', ids),
     users: () => call('users'),
     saveUser: u => call('saveUser', u),

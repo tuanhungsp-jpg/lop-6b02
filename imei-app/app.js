@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-03-h';
+  const SCHEMA = '2026-12-04-a';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -1559,9 +1559,15 @@
         tot.inserted += r.inserted; tot.updated += r.updated; tot.users_created += r.users_created;
       }
       onDone && onDone();
+      $('#prog').textContent = 'Đang báo Zalo cho sale…';
+      const zn = await Api.importNotify(batch).catch(e => ({ error: e.message }));
+      const zMsg = !zn ? '' : zn.error ? `⚠️ Chưa báo được Zalo: ${esc(zn.error)}` : zn.skipped ? `ℹ️ Không báo Zalo: ${esc(zn.skipped)}`
+        : zn.group ? `📣 Đã đăng thông báo giao IMEI lên nhóm Zalo (${zn.sent.length} sale).`
+        : `📣 Đã nhắn Zalo cho ${zn.sent.length} sale.${zn.not_linked.length ? ` <span style="color:var(--warn)">${zn.not_linked.length} sale chưa liên kết Zalo: ${zn.not_linked.map(u => esc(userName(u))).join(', ')}</span>` : ''}`;
       if (!dates.some(d => d >= S.f.from && d <= S.f.to)) setMonth(ym(dates[0]));
       await loadAdmin();
       modal(`<h3>Nhập xong</h3><p>Thêm mới <b>${tot.inserted}</b> IMEI, cập nhật <b>${tot.updated}</b> IMEI.${tot.users_created ? `<br>Tạo mới <b>${tot.users_created}</b> tài khoản sale, mật khẩu: <b class="mono">${esc(pw)}</b>` : ''}</p>
+        ${zMsg ? `<p class="small">${zMsg}</p>` : ''}
         ${tot.users_created ? '<p class="muted small">Gửi tên đăng nhập + mật khẩu cho từng sale (xem tab Tài khoản) và nhắc họ đổi mật khẩu.</p>' : ''}
         <div class="acts"><button class="btn primary" data-x>OK</button></div>`, (m, close) => m.querySelector('[data-x]').onclick = close);
     } catch (e) { fail(e); btn.disabled = false; $('#prog').textContent = tot.inserted + tot.updated ? `Đã nhập được ${tot.inserted + tot.updated} dòng trước khi lỗi` : ''; }

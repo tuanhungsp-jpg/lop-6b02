@@ -987,6 +987,49 @@ begin
 end $$;
 grant execute on function public.admin_pmh_open(text, bigint[], boolean) to anon;
 
+-- Báo Zalo khi quản lý giao lô IMEI mới: mỗi sale được giao bao nhiêu máy, model gì, kênh nào, ngày chấm nào.
+-- Có nhóm Zalo → 1 tin lên nhóm; chưa có nhóm → nhắn riêng sale đã liên kết Zalo.
+create or replace function public.admin_import_notify(p_token text, p_batch text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  g text := _group_chat(); u record; r record; body text; gmsg text := ''; url text;
+  sent text[] := '{}'; nl text[] := '{}'; head text := '📦 GIAO IMEI MỚI – ' || to_char(_vn_today(), 'DD/MM/YYYY');
+begin
+  perform _admin(p_token);
+  if coalesce(_secret('zalo_bot_token'), '') = '' then return jsonb_build_object('skipped', 'Chưa cài Zalo bot'); end if;
+  select value into url from app_settings where key = 'app_url';
+  for u in
+    select t.sale_username un, coalesce(a.full_name, t.sale_username) nm, a.zalo_chat_id chat, count(*) n
+      from imei_tasks t left join app_users a on a.username = t.sale_username
+     where t.batch = p_batch group by 1, 2, 3 order by 2
+  loop
+    body := '';
+    for r in
+      select coalesce(nullif(trim(channel), ''), nullif(trim(shop), ''), 'Chưa ghi kênh') k, coalesce(nullif(trim(model), ''), 'Chưa ghi model') m, count(*) n
+        from imei_tasks where batch = p_batch and sale_username = u.un group by 1, 2 order by 1, 3 desc
+    loop
+      body := body || E'\n• ' || r.k || ' · ' || r.m || ': ' || r.n || ' máy';
+    end loop;
+    body := body || E'\n📅 Ngày chấm: ' || (select string_agg(to_char(d, 'DD/MM') || ' (' || n || ')', ', ' order by d)
+                                              from (select task_date d, count(*) n from imei_tasks where batch = p_batch and sale_username = u.un group by 1) x);
+    if g is not null then
+      gmsg := gmsg || E'\n\n👤 ' || u.nm || ': ' || u.n || ' máy' || body;
+      sent := sent || u.un;
+    elsif u.chat is not null then
+      perform _zalo_send_long(u.chat, head || E'\n' || 'Chào ' || u.nm || ', bạn được giao ' || u.n || ' máy:' || body
+                                      || E'\n\n👉 Xem & chấm' || coalesce(': ' || url, ''));
+      sent := sent || u.un;
+    else
+      nl := nl || u.un;
+    end if;
+  end loop;
+  if g is not null and gmsg <> '' then
+    perform _zalo_send_long(g, head || gmsg || E'\n\n👉 Xem & chấm' || coalesce(': ' || url, ''));
+  end if;
+  return jsonb_build_object('group', g is not null, 'sent', to_jsonb(sent), 'not_linked', to_jsonb(nl));
+end $$;
+grant execute on function public.admin_import_notify(text, text) to anon;
+
 -- =====================================================================
 --  SỬA DỮ LIỆU CŨ (chạy lại nhiều lần vẫn an toàn)
 -- =====================================================================
@@ -1009,5 +1052,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-03-h')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-a')
 on conflict (key) do update set value = excluded.value;
