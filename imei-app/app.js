@@ -1405,17 +1405,22 @@
     return { headers, rows, map, hi };
   }
   function computeImport() {
-    const I = S.imp, { rows, map } = I.data, out = [], errors = [], seen = new Set();
-    let dup = 0, odd = 0;
+    const I = S.imp, { rows, map } = I.data, out = [], errors = [], seen = new Set(), smap = new Map(), newSales = new Map();
+    let dup = 0, odd = 0, unmapped = 0;
     rows.forEach((r, i) => {
       const line = i + 2 + I.data.hi;
       const imei = map.imei >= 0 ? cleanImei(r[map.imei]) : '';
       const code = map.code >= 0 ? String(r[map.code]).trim() : '';
       const name = map.name >= 0 ? String(r[map.name]).trim() : '';
-      const sale = slug(code || name);
+      // Gán vào tài khoản có sẵn: khớp đúng → đã nhớ → gợi ý; chỉ tạo mới khi anh chọn "+ Tạo tài khoản mới"
+      const rawS = code || name, rs = resolveSale(rawS);
+      if (imei && rawS) addMap(smap, rawS, rs);
       const date = map.date >= 0 ? (parseDate(r[map.date]) || (String(r[map.date]).trim() ? null : I.defDate)) : I.defDate;
       if (!imei) return errors.push(`Dòng ${line}: thiếu IMEI`);
-      if (!sale) return errors.push(`Dòng ${line}: thiếu Sale (IMEI ${imei})`);
+      if (!rawS) return errors.push(`Dòng ${line}: thiếu Sale (IMEI ${imei})`);
+      if (rs.how === 'none') { unmapped++; return; }
+      const sale = rs.un;
+      if (rs.how === 'new') newSales.set(sale, name || code);
       if (!date) return errors.push(`Dòng ${line}: ngày không hợp lệ “${map.date >= 0 ? r[map.date] : ''}”`);
       const act = map.active >= 0 ? parseDate(r[map.active]) : null;
       if (act && date > Api.addDays(act, DL)) return errors.push(`Dòng ${line}: IMEI ${imei} ngày chấm ${fmtDate(date)} vượt hạn (active ${fmtDate(act)} + ${DL} ngày = ${fmtDate(Api.addDays(act, DL))})`);
@@ -1424,10 +1429,10 @@
       seen.add(key);
       if (!/^\d{15}$/.test(imei)) odd++;
       const col = k => map[k] >= 0 ? String(r[map[k]]).trim() : '';
-      out.push({ imei, sale, sale_name: name || code, date, shop: col('shop'), model: col('model'), note: col('note'), channel: col('channel'),
+      out.push({ imei, sale, sale_name: rs.how === 'new' ? (name || code) : userName(sale), date, shop: col('shop'), model: col('model'), note: col('note'), channel: col('channel'),
         active_date: act });
     });
-    return { out, errors, dup, odd };
+    return { out, errors, dup, odd, map: smap, unmapped, newSales };
   }
   function renderImport() {
     const mode = S.impMode || 'paste';
@@ -1642,7 +1647,12 @@
       <div class="drop" id="drop" tabindex="0" role="button"><b>Bấm để chọn file</b> hoặc kéo thả vào đây<br><span class="muted small">.xlsx · .xls · .csv</span></div>
       <input type="file" id="fi" accept=".xlsx,.xls,.csv" class="hide">
       <div style="margin-top:10px"><button class="btn sm" id="tpl">Tải file mẫu</button></div></div>
+      <div class="card"><h3>Hoặc cập nhật từ link Google Sheet</h3>
+        <p class="muted small" style="margin-top:0">Sheet cần chia sẻ <b>“Bất kỳ ai có đường liên kết → Người xem”</b>. App nhớ link — lần sau chỉ cần bấm <b>Cập nhật</b>. Lấy đúng trang tính đang mở trong link (theo <span class="mono">gid</span>).</p>
+        <div class="row" style="align-items:center"><div style="flex:3 1 300px"><input type="text" id="gsurl" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(ls.get('gsheet_url') || '')}"></div>
+          <button class="btn primary" id="gsgo">🔄 Cập nhật từ Google Sheet</button></div></div>
       <div id="impBody"></div>`;
+    $('#gsgo').onclick = () => pickSheet($('#gsurl').value.trim());
     const fi = $('#fi'), drop = $('#drop');
     drop.onclick = () => fi.click();
     drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } };
@@ -1652,6 +1662,37 @@
     fi.onchange = () => { if (fi.files[0]) pick(fi.files[0]); fi.value = ''; };
     $('#tpl').onclick = template;
     if (S.imp) renderImpBody();
+  }
+  // Đọc dữ liệu từ link Google Sheet (CSV), dùng chung bước kiểm tra / gán sale / nhập như file
+  async function pickSheet(url) {
+    if (!window.XLSX) { toast('Thư viện Excel chưa tải xong, thử lại sau giây lát', { error: true }); return; }
+    const m = url.match(/\/spreadsheets\/d\/(?:e\/)?([a-zA-Z0-9_-]+)/);
+    if (!m) { toast('Link không đúng dạng Google Sheet (https://docs.google.com/spreadsheets/d/…)', { error: true }); return; }
+    const id = m[1], gid = (url.match(/[#&?]gid=(\d+)/) || [])[1];
+    const tries = /\/d\/e\//.test(url) || /output=csv/.test(url) ? [url.replace(/output=\w+/, 'output=csv')]
+      : [`https://docs.google.com/spreadsheets/d/${id}/export?format=csv${gid ? `&gid=${gid}` : ''}`,
+         `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=1${gid ? `&gid=${gid}` : ''}`];
+    const btn = $('#gsgo'); btn.disabled = true; btn.textContent = 'Đang lấy dữ liệu…';
+    let text = null, lastErr = '';
+    for (const u of tries) {
+      try {
+        const r = await fetch(u, { redirect: 'follow' });
+        const t = await r.text();
+        if (!r.ok) { lastErr = `Google trả lỗi ${r.status}`; continue; }
+        if (/^\s*<!doctype html|<html/i.test(t)) { lastErr = 'Sheet chưa chia sẻ công khai'; continue; }
+        text = t; break;
+      } catch (e) { lastErr = 'Không tải được (sheet chưa chia sẻ công khai hoặc mất mạng)'; }
+    }
+    btn.disabled = false; btn.textContent = '🔄 Cập nhật từ Google Sheet';
+    if (text == null) { fail(new Error(`${lastErr}. Mở Google Sheet → Chia sẻ → “Bất kỳ ai có đường liên kết” → Người xem, rồi thử lại.`)); return; }
+    ls.set('gsheet_url', url);
+    const wb = XLSX.read(text.replace(/^\ufeff/, ''), { type: 'string', raw: true });
+    const sheets = wb.SheetNames.map(n => ({ name: n, aoa: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true, blankrows: false }) })).filter(x => x.aoa.length);
+    if (!sheets.length) { fail(new Error('Google Sheet không có dữ liệu')); return; }
+    S.imp = { wb: { file: 'Google Sheet', sheets }, sheet: 0, defDate: Api.today(), pw: '123456', createUsers: false };
+    selectSheet(0); renderImpBody();
+    toast(`Đã lấy ${S.imp.data.rows.length} dòng từ Google Sheet — kiểm tra rồi bấm Nhập`);
+    $('#impBody').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   async function pick(file) {
     if (!window.XLSX) { toast('Thư viện Excel chưa tải xong, thử lại sau giây lát', { error: true }); return; }
@@ -1666,8 +1707,7 @@
   }
   function renderImpBody() {
     const I = S.imp, { headers, map, rows } = I.data, res = computeImport();
-    const sales = [...new Set(res.out.map(r => r.sale))], known = new Set(S.users.map(u => u.username));
-    const newSales = sales.filter(s => !known.has(s)), dates = [...new Set(res.out.map(r => r.date))].sort();
+    const sales = [...new Set(res.out.map(r => r.sale))], nNew = res.newSales.size, dates = [...new Set(res.out.map(r => r.date))].sort();
     const opt = (k) => `<option value="-1">— Không có —</option>` + headers.map((h, i) => `<option value="${i}" ${map[k] === i ? 'selected' : ''}>${esc(h)}</option>`).join('');
     const noSale = map.code < 0 && map.name < 0;
     $('#impBody').innerHTML = `<div class="card"><h3>2. Kiểm tra cột — <span class="muted">${esc(I.wb.file)}</span></h3>
@@ -1675,9 +1715,7 @@
       <div class="row">${FIELDS.map(f => `<div><label class="f">${f.label}</label><select data-map="${f.k}">${opt(f.k)}</select></div>`).join('')}</div>
       <div class="row">
         <div><label class="f">Ngày chấm mặc định (khi file không có cột ngày)</label><input type="date" id="dd" value="${I.defDate}"></div>
-        <div><label class="f">Mật khẩu cho sale mới được tạo</label><input type="text" id="dpw" value="${esc(I.pw)}"></div>
       </div>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" class="chk" id="cu" ${I.createUsers ? 'checked' : ''}> Tự tạo tài khoản cho sale chưa có</label>
       ${map.imei < 0 ? '<div class="alert bad">Chưa chọn cột IMEI.</div>' : ''}${noSale ? '<div class="alert bad">Chưa chọn cột Mã sale hoặc Tên sale.</div>' : ''}
     </div>
     <div class="card"><h3>3. Xem trước</h3>
@@ -1689,24 +1727,25 @@
       </div>
       ${res.odd ? `<div class="alert mid">${res.odd} IMEI không đủ 15 chữ số — vẫn nhập, anh kiểm tra lại nếu cần.</div>` : ''}
       ${res.errors.length ? `<details style="margin-top:10px"><summary class="small">Xem dòng lỗi</summary><div class="small muted">${res.errors.slice(0, 50).map(esc).join('<br>')}${res.errors.length > 50 ? '<br>…' : ''}</div></details>` : ''}
-      ${sales.length ? `<p class="small" style="margin-bottom:4px">Sale trong file (tên đăng nhập):</p><div class="chips">${sales.map(s => `<span class="chip"${newSales.includes(s) ? ' style="background:var(--warn-soft);color:var(--warn)"' : ''}>${esc(s)}${newSales.includes(s) ? ' · mới' : ''}</span>`).join('')}</div>` : ''}
-      ${newSales.length && !I.createUsers ? `<div class="alert mid">${newSales.length} sale chưa có tài khoản — họ sẽ không đăng nhập được cho tới khi anh tạo tài khoản.</div>` : ''}
+      ${mapperHtml(res.map, true)}
+      ${nNew ? `<div class="alert mid"><div>Tạo <b>${nNew}</b> tài khoản sale mới, mật khẩu <input type="text" id="dpw" value="${esc(I.pw)}" style="width:120px;min-height:32px"></div></div>` : ''}
+      ${sales.length ? `<p class="small" style="margin-bottom:4px">Giao cho:</p><div class="chips">${sales.map(s => `<span class="chip">${esc(userName(s))} · ${res.out.filter(r => r.sale === s).length}</span>`).join('')}</div>` : ''}
       ${dates.length ? `<p class="small muted">Ngày chấm: ${dates.slice(0, 10).map(fmtDate).join(', ')}${dates.length > 10 ? '…' : ''}</p>` : ''}
       ${res.out.length ? `<div class="tbl-wrap"><table><thead><tr><th>Ngày</th><th>Sale</th><th>Shop</th><th>IMEI</th><th>Model</th></tr></thead><tbody>
         ${res.out.slice(0, 15).map(r => `<tr><td>${fmtDate(r.date)}</td><td>${esc(r.sale_name)} <span class="muted small">${esc(r.sale)}</span></td><td>${esc(r.shop)}</td><td class="mono">${esc(r.imei)}</td><td>${esc(r.model)}</td></tr>`).join('')}
       </tbody></table></div>${res.out.length > 15 ? `<p class="muted small">… và ${res.out.length - 15} dòng nữa</p>` : ''}` : ''}
-      <div class="row" style="margin-top:14px"><button class="btn primary" id="go" ${res.out.length ? '' : 'disabled'}>Nhập ${res.out.length} IMEI</button><button class="btn" id="cancel">Huỷ</button><span class="muted small" id="prog" style="align-self:center"></span></div>
+      <div class="row" style="margin-top:14px"><button class="btn primary" id="go" ${res.out.length && !res.unmapped ? '' : 'disabled'}>${res.unmapped ? `Gán tài khoản cho ${res.unmapped} dòng ở trên trước` : `Nhập ${res.out.length} IMEI`}</button><button class="btn" id="cancel">Huỷ</button><span class="muted small" id="prog" style="align-self:center"></span></div>
       <p class="muted small">IMEI đã có cùng ngày sẽ được cập nhật Sale/Shop, giữ nguyên trạng thái đã chấm.</p>
     </div>`;
     if ($('#sh')) $('#sh').onchange = e => { selectSheet(+e.target.value); renderImpBody(); };
     $$('[data-map]').forEach(s => s.onchange = () => { I.data.map[s.dataset.map] = +s.value; renderImpBody(); });
     $('#dd').onchange = e => { I.defDate = e.target.value; renderImpBody(); };
-    $('#dpw').oninput = e => { I.pw = e.target.value; };
-    $('#cu').onchange = e => { I.createUsers = e.target.checked; renderImpBody(); };
+    if ($('#dpw')) $('#dpw').oninput = e => { I.pw = e.target.value; };
+    bindMapper($('#impBody'), renderImpBody);
     $('#cancel').onclick = () => { S.imp = null; renderFileImport(); };
     $('#go').onclick = () => {
-      if (I.createUsers && newSales.length && (I.pw || '').length < 6) { toast('Mật khẩu cho sale mới tối thiểu 6 ký tự', { error: true }); return; }
-      runImport(res.out, I.createUsers ? I.pw : null, I.wb.file + ' · ' + new Date().toLocaleString('vi-VN'), $('#go'), () => { S.imp = null; });
+      if (nNew && (I.pw || '').length < 6) { toast('Mật khẩu cho sale mới tối thiểu 6 ký tự', { error: true }); return; }
+      runImport(res.out, nNew ? I.pw : null, I.wb.file + ' · ' + new Date().toLocaleString('vi-VN'), $('#go'), () => { commitAliases(res.map); S.imp = null; });
     };
   }
   function template() {
