@@ -1030,6 +1030,24 @@ begin
 end $$;
 grant execute on function public.admin_import_notify(text, text) to anon;
 
+-- Quản lý đổi ngày chấm cho 1 hoặc nhiều IMEI (bỏ qua IMEI đã có đúng ngày đó → trùng)
+create or replace function public.admin_set_task_date(p_token text, p_ids bigint[], p_date date) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n int := 0; sk int := 0; i bigint;
+begin
+  perform _admin(p_token);
+  if p_date is null then raise exception 'Chọn ngày chấm mới'; end if;
+  foreach i in array p_ids loop
+    begin
+      update imei_tasks set task_date = p_date where id = i and task_date <> p_date;
+      if found then n := n + 1; end if;
+    exception when unique_violation then sk := sk + 1;
+    end;
+  end loop;
+  return jsonb_build_object('updated', n, 'skipped', sk);
+end $$;
+grant execute on function public.admin_set_task_date(text, bigint[], date) to anon;
+
 -- =====================================================================
 --  SỬA DỮ LIỆU CŨ (chạy lại nhiều lần vẫn an toàn)
 -- =====================================================================
@@ -1052,5 +1070,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-a')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-b')
 on conflict (key) do update set value = excluded.value;

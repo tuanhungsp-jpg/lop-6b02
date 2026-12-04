@@ -217,3 +217,8 @@ h3 .chb { height: 24px; min-width: 0; font-size: 12px; vertical-align: 2px; }
 .quota-left.zero b { color: var(--muted); }
 .quota-row .btn { flex: 0 0 auto; }
 @media (max-width: 480px) { .quota-row { flex-wrap: wrap; } .quota-row .btn { width: 100%; } }
+.dl-list { max-height: 45vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.dl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-top: 1px solid var(--line); }
+.dl-row:first-child { border-top: 0; }
+.dl-row .mono { font-weight: 600; }
+.dl-row .pill { margin-left: auto; }

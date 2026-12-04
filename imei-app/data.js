@@ -48,6 +48,7 @@
     importRows: (t, rows, pw, batch) => rpc('admin_import', { p_token: t, p_rows: rows, p_default_password: pw || null, p_batch: batch }),
     importNotify: (t, batch) => rpc('admin_import_notify', { p_token: t, p_batch: batch }),
     deleteTasks: (t, ids) => rpc('admin_delete_tasks', { p_token: t, p_ids: ids }),
+    setTaskDate: (t, ids, date) => rpc('admin_set_task_date', { p_token: t, p_ids: ids, p_date: date }),
     users: t => rpc('admin_users', { p_token: t }),
     saveUser: (t, u) => rpc('admin_save_user', { p_token: t, p_username: u.username, p_full_name: u.full_name,
       p_password: u.password || null, p_role: u.role, p_active: u.active }),
@@ -184,6 +185,15 @@
       }
       save(); return delay({ inserted, updated, users_created });
     },
+    async setTaskDate(t, ids, date) {
+      admin(t); if (!date) throw new Error('Chọn ngày chấm mới');
+      const d = load(), s = new Set(ids); let updated = 0, skipped = 0;
+      for (const x of d.tasks) if (s.has(x.id) && x.date !== date) {
+        if (d.tasks.some(y => y !== x && y.imei === x.imei && y.date === date)) { skipped++; continue; }
+        x.date = date; updated++;
+      }
+      save(); return delay({ updated, skipped });
+    },
     async deleteTasks(t, ids) {
       admin(t); const d = load(), set = new Set(ids), before = d.tasks.length;
       d.tasks = d.tasks.filter(x => !set.has(x.id)); save(); return delay(before - d.tasks.length);
@@ -251,7 +261,7 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-04-a'; },
+    async schemaVersion() { return '2026-12-04-b'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();
@@ -338,6 +348,7 @@
     importRows: (rows, pw, batch) => call('importRows', rows, pw, batch),
     importNotify: batch => call('importNotify', batch),
     deleteTasks: ids => call('deleteTasks', ids),
+    setTaskDate: (ids, date) => call('setTaskDate', ids, date),
     users: () => call('users'),
     saveUser: u => call('saveUser', u),
     zaloCode: () => call('zaloCode'),

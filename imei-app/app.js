@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-04-a';
+  const SCHEMA = '2026-12-04-b';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -268,7 +268,38 @@
       <span class="small">(bản hiện tại: ${esc(v || 'cũ')} · cần: ${SCHEMA})</span>`;
     const top = $('.top'); if (top) top.after(el);
   }
-  function enter() { shell(); load(); checkSchema(); }
+  /* Sale: mỗi lần mở app, nếu có IMEI còn ≤ 2 ngày đến hạn chấm (theo ngày active) → hộp cảnh báo riêng */
+  async function deadlineAlert() {
+    if (!S.user || S.user.role !== 'sale' || S.dlShown) return;
+    let tasks;
+    try { tasks = S.tasks && S.tasks.length ? S.tasks : await Api.saleTasks(); } catch (e) { return; }
+    if (!S.tasks || !S.tasks.length) S.tasks = tasks;
+    const list = tasks.filter(t => { const d = dlInfo(t); return d && d.soon; }).sort((a, b) => dlInfo(a).n - dlInfo(b).n);
+    if (!list.length || S.dlShown) return;
+    S.dlShown = true;
+    const late = list.filter(t => dlInfo(t).n < 0).length;
+    modal(`<h3>⏰ Cảnh báo hạn chấm IMEI</h3>
+      <p>Bạn có <b>${list.length}</b> IMEI ${late ? `(<b style="color:var(--danger)">${late} đã quá hạn</b>) ` : ''}còn <b>≤ 2 ngày</b> đến hạn chấm (hạn = ${DL} ngày kể từ ngày sau ngày active):</p>
+      <div class="dl-list">${list.slice(0, 15).map(t => `<div class="dl-row"><span class="mono">${esc(t.imei)}</span><span class="small muted">${esc([t.model, grp(t)].filter(Boolean).join(' · '))}</span>${dlPill(t)}</div>`).join('')}</div>
+      ${list.length > 15 ? `<p class="muted small">… và ${list.length - 15} IMEI nữa</p>` : ''}
+      <div class="acts"><button class="btn" data-x>Để sau</button><button class="btn primary" data-go>Chấm ngay</button></div>`, (m, close) => {
+      m.querySelector('[data-x]').onclick = close;
+      m.querySelector('[data-go]').onclick = () => {
+        close(); S.view = 'dl'; S.q = '';
+        if (S.mod !== 'imei') { S.mod = 'imei'; ls.set('app_mod', 'imei'); $$('.mods [data-mod]').forEach(x => { x.classList.toggle('on', x.dataset.mod === 'imei'); x.setAttribute('aria-selected', x.dataset.mod === 'imei'); }); $('#main').innerHTML = '<div class="boot">Đang tải…</div>'; load(); }
+        else if ($('#list')) { renderSummary(); renderTabs(); renderList(); }
+      };
+    });
+    // thông báo trên máy (nếu sale đã bật)
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const opts = { body: `${list.length} IMEI còn ≤ 2 ngày đến hạn chấm${late ? `, ${late} đã quá hạn` : ''} — chấm ngay!`, icon: 'icon.svg', tag: 'imei-deadline' };
+        const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+        if (reg) reg.showNotification('⏰ Sắp hết hạn chấm IMEI', opts); else new Notification('⏰ Sắp hết hạn chấm IMEI', opts);
+      }
+    } catch (e) {}
+  }
+  function enter() { S.dlShown = false; S.tasks = []; shell(); load(); checkSchema(); deadlineAlert(); }
   function load() {
     if (S.mod === 'mwg') return renderMWG();
     return S.user.role === 'admin' ? loadAdmin() : loadSale();
@@ -998,11 +1029,13 @@
   const notifyBtn = () => ('Notification' in window && Notification.permission === 'default') ? '<button class="btn sm" data-notify>Bật nhắc</button>' : '';
   function renderTabs() {
     const T = [['todo', 'Cần chấm'], ['next', 'Sắp tới'], ['done', 'Đã chấm'], ['all', 'Tất cả']];
+    const nSoon = soonCount(S.tasks); if (nSoon || S.view === 'dl') T.unshift(['dl', `⏰ Sắp hết hạn (${nSoon})`]);
     $('#tabs').innerHTML = T.map(([k, t]) => `<button class="tab${S.view === k ? ' on' : ''}" data-v="${k}">${t}</button>`).join('');
     $$('#tabs .tab').forEach(b => b.onclick = () => { S.view = b.dataset.v; renderSummary(); renderTabs(); renderList(); });
   }
   function viewFilter(t) {
     const s = status(t);
+    if (S.view === 'dl') { const d = dlInfo(t); return !!(d && d.soon); }
     return S.view === 'all' || S.view === s || (S.view === 'todo' && (s === 'late' || s === 'today'));
   }
   function renderList() {
@@ -1249,7 +1282,7 @@
         <div><label class="f">Tìm kiếm</label><input type="search" id="fq" placeholder="IMEI, shop, model" value="${esc(S.f.q)}"></div>
       </div>${S.f.day ? `<div style="margin-top:10px" class="chips"><span class="chip">Ngày ${fmtDate(S.f.day)} <button class="btn sm ghost" id="clrDay" aria-label="Bỏ lọc ngày">✕</button></span></div>` : ''}
       <div class="row" style="margin-top:12px">
-        <button class="btn" id="bDone">Đánh dấu đã chấm</button><button class="btn" id="bUndo">Bỏ đánh dấu</button>
+        <button class="btn" id="bDate">📅 Đổi ngày chấm</button><button class="btn" id="bDone">Đánh dấu đã chấm</button><button class="btn" id="bUndo">Bỏ đánh dấu</button>
         <button class="btn danger" id="bDel">Xoá</button><button class="btn primary" id="bExp">Xuất Excel</button>
         <span class="muted small" id="selInfo" style="align-self:center"></span>
       </div></div>
@@ -1260,6 +1293,7 @@
     $('#fq').oninput = e => { S.f.q = e.target.value; S.showN = 200; renderATable(); };
     if ($('#clrDay')) $('#clrDay').onclick = () => { S.f.day = ''; renderAList(); };
     const act = async (fn) => { const ids = [...S.sel]; if (!ids.length) { toast('Chọn ít nhất một IMEI (ô vuông đầu dòng)', { error: true }); return; } await fn(ids); };
+    $('#bDate').onclick = () => act(ids => editTaskDate(ids));
     $('#bDone').onclick = () => act(async ids => { try { await Api.setDone(ids, true); toast(`Đã đánh dấu ${ids.length} IMEI`); loadAdmin(); } catch (e) { fail(e); } });
     $('#bUndo').onclick = () => act(async ids => { try { await Api.setDone(ids, false); toast(`Đã bỏ đánh dấu ${ids.length} IMEI`); loadAdmin(); } catch (e) { fail(e); } });
     $('#bDel').onclick = () => act(async ids => {
@@ -1269,13 +1303,33 @@
     $('#bExp').onclick = exportExcel;
     renderATable();
   }
+  // Quản lý sửa ngày chấm
+  function editTaskDate(ids) {
+    const first = S.all.find(t => t.id === ids[0]);
+    modal(`<h3>Sửa ngày chấm</h3>
+      <p>${ids.length === 1 ? `IMEI <b class="mono">${esc(first.imei)}</b> · ${esc(userName(first.sale))} · đang chấm ngày <b>${fmtDate(first.date)}</b>` : `<b>${ids.length}</b> IMEI đã chọn`}</p>
+      <label class="f" for="nd">Ngày chấm mới</label><input type="date" id="nd" value="${first ? first.date : Api.today()}">
+      <div class="err" id="nde"></div>
+      <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>Lưu ngày mới</button></div>`, (m, close) => {
+      m.querySelector('[data-x]').onclick = close;
+      m.querySelector('[data-ok]').onclick = async () => {
+        const d = $('#nd', m).value; if (!d) { $('#nde', m).textContent = 'Chọn ngày chấm mới'; return; }
+        try {
+          const r = await Api.setTaskDate(ids, d); close();
+          toast(`Đã đổi ngày chấm ${r.updated} IMEI sang ${fmtDate(d)}${r.skipped ? ` · bỏ qua ${r.skipped} IMEI đã có lịch ngày đó` : ''}`, { ms: 5000 });
+          if (d < S.f.from || d > S.f.to) setMonth(ym(d));
+          loadAdmin();
+        } catch (e) { $('#nde', m).textContent = e.message; }
+      };
+    });
+  }
   function renderATable() {
     const list = filtered(), shown = list.slice(0, S.showN);
     const allSel = list.length && list.every(t => S.sel.has(t.id));
     $('#ltbl').innerHTML = list.length ? `<table><thead><tr><th><input type="checkbox" class="chk" id="sa" ${allSel ? 'checked' : ''} aria-label="Chọn tất cả"></th>
       <th>Ngày chấm</th><th>Sale</th><th>Shop / Kênh</th><th>IMEI</th><th>Model</th><th>Ngày active</th><th>Hạn chấm</th><th>Trạng thái</th><th>Chấm lúc</th></tr></thead><tbody>
       ${shown.map(t => { const s = status(t); return `<tr><td><input type="checkbox" class="chk" data-id="${t.id}" ${S.sel.has(t.id) ? 'checked' : ''} aria-label="Chọn"></td>
-        <td>${fmtDate(t.date)}</td><td>${esc(userName(t.sale))}</td><td>${esc([t.shop, t.channel].filter(Boolean).join(' · '))}</td><td class="mono">${esc(t.imei)}</td><td>${esc(t.model || '')}</td><td>${t.active_date ? fmtDate(t.active_date) : ''}</td><td>${dlPill(t)}</td>
+        <td>${fmtDate(t.date)} <button class="btn sm ghost" data-edate="${t.id}" title="Sửa ngày chấm" aria-label="Sửa ngày chấm">✎</button></td><td>${esc(userName(t.sale))}</td><td>${esc([t.shop, t.channel].filter(Boolean).join(' · '))}</td><td class="mono">${esc(t.imei)}</td><td>${esc(t.model || '')}</td><td>${t.active_date ? fmtDate(t.active_date) : ''}</td><td>${dlPill(t)}</td>
         <td><span class="pill ${s}">${STATUS_TXT[s]}</span></td><td class="small muted">${fmtTime(t.done_at)}</td></tr>`; }).join('')}
       </tbody></table>${list.length > shown.length ? `<div style="text-align:center;margin-top:12px"><button class="btn" id="more">Hiện thêm (${list.length - shown.length} dòng nữa)</button></div>` : ''}`
       : '<div class="empty">Không có IMEI phù hợp bộ lọc.</div>';
@@ -1283,6 +1337,7 @@
     if ($('#sa')) $('#sa').onchange = e => { list.forEach(t => e.target.checked ? S.sel.add(t.id) : S.sel.delete(t.id)); renderATable(); };
     $$('#ltbl tbody .chk').forEach(c => c.onchange = () => { c.checked ? S.sel.add(+c.dataset.id) : S.sel.delete(+c.dataset.id); $('#selInfo').textContent = `${list.length} dòng · đã chọn ${S.sel.size}`; });
     if ($('#more')) $('#more').onclick = () => { S.showN += 500; renderATable(); };
+    $$('#ltbl [data-edate]').forEach(b => b.onclick = () => editTaskDate([+b.dataset.edate]));
   }
   function exportExcel() {
     if (!window.XLSX) { toast('Thư viện Excel chưa tải xong, thử lại sau giây lát', { error: true }); return; }
