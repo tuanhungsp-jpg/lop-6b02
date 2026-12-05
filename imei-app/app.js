@@ -1268,6 +1268,39 @@
     $$('#ab tr[data-date]').forEach(r => r.onclick = () => { S.f.q = ''; S.f.sale = ''; S.f.st = ''; S.f.day = r.dataset.date; S.tab = 'list'; renderAdmin(); });
   }
 
+  /* Xoá IMEI dư: mỗi IMEI giữ 1 dòng — có dòng đã chấm thì giữ dòng đã chấm (xoá các dòng chưa chấm);
+     chưa dòng nào chấm thì giữ dòng ngày chấm sớm nhất. Không bao giờ xoá dòng đã chấm. */
+  function planDuplicates() {
+    const groups = new Map();
+    for (const t of S.dupRows || []) { if (!groups.has(t.imei)) groups.set(t.imei, []); groups.get(t.imei).push(t); }
+    const plan = [];
+    for (const [imei, rows] of groups) {
+      const sorted = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+      const done = sorted.filter(t => t.done);
+      const keep = done.length ? done : [sorted[0]];
+      const del = sorted.filter(t => !t.done && !keep.includes(t));
+      if (del.length) plan.push({ imei, keep, del });
+    }
+    return plan;
+  }
+  function cleanDuplicates() {
+    const plan = planDuplicates(), nDel = plan.reduce((n, g) => n + g.del.length, 0);
+    if (!nDel) { toast('Không có dòng dư chưa chấm để xoá'); return; }
+    const cell = t => `${fmtDate(t.date)}${t.done ? ' <span class="pill done">Đã chấm</span>' : ''}`;
+    modal(`<h3>🧹 Xoá IMEI dư</h3>
+      <p>Giữ <b>${plan.reduce((n, g) => n + g.keep.length, 0)}</b> dòng, xoá <b style="color:var(--danger)">${nDel}</b> dòng dư <b>chưa chấm</b> của ${plan.length} IMEI. Dòng đã chấm không bị xoá.</p>
+      <div class="tbl-wrap" style="max-height:45vh;overflow:auto;margin:0"><table><thead><tr><th>IMEI</th><th>Sale</th><th>Giữ</th><th>Xoá</th></tr></thead><tbody>
+        ${plan.map(g => `<tr><td class="mono">${esc(g.imei)}</td><td>${esc(userName(g.keep[0].sale))}</td><td>${g.keep.map(cell).join('<br>')}</td><td style="color:var(--danger)">${g.del.map(cell).join('<br>')}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn danger" data-ok>Xoá ${nDel} dòng dư</button></div>`, (m, close) => {
+      m.querySelector('[data-x]').onclick = close;
+      m.querySelector('[data-ok]').onclick = async () => {
+        const ok = m.querySelector('[data-ok]'); ok.disabled = true; ok.textContent = 'Đang xoá…';
+        try { const n = await Api.deleteTasks(plan.flatMap(g => g.del.map(t => t.id))); close(); toast(`Đã xoá ${n} dòng IMEI dư`); S.sel.clear(); loadAdmin(); }
+        catch (e) { close(); fail(e); }
+      };
+    });
+  }
   function filtered() {
     const q = S.f.q.trim().toLowerCase();
     if (S.f.st === 'dup') return (S.dupRows || []).filter(t => (!S.f.sale || t.sale === S.f.sale)
@@ -1289,9 +1322,11 @@
         <button class="btn danger" id="bDel">Xoá</button><button class="btn primary" id="bExp">Xuất Excel</button>
         <span class="muted small" id="selInfo" style="align-self:center"></span>
       </div></div>
-      ${S.dupN && S.dupN.size ? `<div class="alert bad"><span>⚠️</span><div><b>Có ${S.dupN.size} IMEI bị trùng</b> (${S.dupRows.length} dòng) — các dòng tô đỏ. Lọc ra, tích chọn dòng thừa rồi bấm <b>Xoá</b>.</div>${S.f.st === 'dup' ? '' : '<button class="btn sm" id="goDup">Lọc IMEI trùng</button>'}</div>` : ''}
+      ${S.dupN && S.dupN.size ? `<div class="alert bad"><span>⚠️</span><div><b>Có ${S.dupN.size} IMEI bị trùng</b> (${S.dupRows.length} dòng) — các dòng tô đỏ. Bấm <b>🧹 Xoá IMEI dư</b> để giữ 1 dòng đúng cho mỗi IMEI (dòng đã chấm được giữ nguyên).</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto">${S.f.st === 'dup' ? '' : '<button class="btn sm" id="goDup">Lọc IMEI trùng</button>'}<button class="btn sm danger" id="cleanDup">🧹 Xoá IMEI dư</button></div></div>` : ''}
       <div class="card"><div class="tbl-wrap" id="ltbl"></div></div>`;
     if ($('#goDup')) $('#goDup').onclick = () => { S.f.st = 'dup'; S.f.day = ''; S.sel.clear(); renderAList(); };
+    if ($('#cleanDup')) $('#cleanDup').onclick = cleanDuplicates;
     bindRange();
     $('#fs').onchange = e => { S.f.sale = e.target.value; S.showN = 200; S.sel.clear(); renderATable(); };
     $('#fst').onchange = e => { S.f.st = e.target.value; S.showN = 200; S.sel.clear(); renderATable(); };
