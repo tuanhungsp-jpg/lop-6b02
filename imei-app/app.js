@@ -256,7 +256,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-04-e';
+  const SCHEMA = '2026-12-05-a';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();

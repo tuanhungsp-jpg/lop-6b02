@@ -1081,6 +1081,45 @@ end $$;
 grant execute on function public.admin_duplicate_imeis(text) to anon;
 
 -- =====================================================================
+--  CLAUDE NẠP IMEI GIÚP QUẢN LÝ (chìa khoá riêng, không dùng mật khẩu admin)
+--  Tạo chìa khoá: chạy  select public.bot_key_new();  trong SQL Editor → copy kết quả.
+--  Chìa khoá được gửi trong header X-Import-Key; trên máy chủ chỉ lưu bản mã hoá (bcrypt).
+--  Tắt: chạy  delete from app_settings where key = 'bot_key_hash';
+-- =====================================================================
+create or replace function public.bot_key_new() returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare k text := encode(gen_random_bytes(24), 'hex');
+begin
+  insert into app_settings(key, value) values ('bot_key_hash', crypt(k, gen_salt('bf')))
+  on conflict (key) do update set value = excluded.value;
+  return k;
+end $$;
+revoke execute on function public.bot_key_new() from public, anon, authenticated;
+
+-- Đổi chìa khoá (header X-Import-Key) lấy phiên đăng nhập quản lý ngắn hạn; phiên cũ của bot bị xoá.
+create or replace function public.bot_session() returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare h text; k text; u public.app_users; t text; old text;
+begin
+  select value into h from app_settings where key = 'bot_key_hash';
+  k := coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-import-key', '');
+  if h is null or k = '' or h <> crypt(k, h) then
+    perform pg_sleep(0.5);
+    raise exception 'Chìa khoá nạp IMEI không đúng' using errcode = '28000';
+  end if;
+  select * into u from app_users where role = 'admin' and active order by id limit 1;
+  if u.id is null then raise exception 'Chưa có tài khoản quản lý'; end if;
+  select value into old from app_settings where key = 'bot_last_token';
+  if old is not null then delete from app_sessions where token = old; end if;
+  t := encode(gen_random_bytes(24), 'hex');
+  insert into app_sessions(token, user_id, expires_at) values (t, u.id, now() + interval '1 day');
+  insert into app_settings(key, value) values ('bot_last_token', t)
+  on conflict (key) do update set value = excluded.value;
+  return jsonb_build_object('token', t, 'username', u.username);
+end $$;
+grant execute on function public.bot_session() to anon;
+
+-- =====================================================================
 --  SỬA DỮ LIỆU CŨ (chạy lại nhiều lần vẫn an toàn)
 -- =====================================================================
 -- PMH có shop được gán ngay lúc giao (shop_at ≈ lúc tạo) → khoá shop
@@ -1102,5 +1141,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-04-e')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-05-a')
 on conflict (key) do update set value = excluded.value;
