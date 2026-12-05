@@ -1493,8 +1493,9 @@
     const P = S.paste;
     const cols = Object.fromEntries(PCOLS.map(([k]) => [k, splitLines(P[k])]));
     // Dán nhiều cột liền nhau vào ô IMEI → tự tách theo thứ tự IMEI, Model, Kênh, Sale, Ngày chấm, Ngày active
-    if (cols.imei.some(l => l.includes('\t'))) {
-      const parts = cols.imei.map(l => l.split('\t'));
+    // Tách theo Tab (copy từ Excel) hoặc dấu | (bảng Claude gửi trong chat)
+    if (cols.imei.some(l => l.includes('\t') || l.includes('|'))) {
+      const parts = cols.imei.map(l => l.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split(/\t|\|/).map(x => x.trim()));
       PCOLS.forEach(([k], i) => { if (i === 0 || !cols[k].length) cols[k] = parts.map(p => (p[i] || '')); });
     }
     for (const [k] of PCOLS) if (cols[k].length && HEAD_WORDS.includes(norm(cols[k][0]))) cols[k] = cols[k].slice(1);
