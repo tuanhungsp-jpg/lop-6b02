@@ -1596,12 +1596,18 @@
     if (!S.paste) S.paste = freshPaste();
     const P = S.paste, sales = S.users.filter(u => u.role === 'sale' && u.active);
     const ph = { imei: '861234567890123\n861234567890131\n…', sale: 'sale01 hoặc\nNguyễn Văn An\n…', date: '02/12/2026\n…', active: '01/12/2026\n…' };
-    $('#imBody').innerHTML = `<div class="card"><h3>1. Dán dữ liệu theo từng cột</h3>
-      <p class="muted small" style="margin-top:0">Trong Excel bôi đen cả cột (Ctrl+Shift+↓) → Ctrl+C → bấm vào ô tương ứng → Ctrl+V. Mỗi dòng là 1 máy, các cột phải cùng thứ tự dòng.
-      Có thể copy liền các cột <b>IMEI · Model · Kênh · Sale · Ngày chấm · Ngày active</b> rồi dán hết vào ô IMEI — app tự tách.
+    const cols = P.mode === 'cols';
+    $('#imBody').innerHTML = `<div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">1. Dán bảng IMEI
+        <button class="btn sm" id="pmode" type="button">${cols ? '↩ Dán cả bảng 1 lần' : 'Dán từng cột'}</button></h3>
+      ${cols ? `<p class="muted small" style="margin-top:0">Trong Excel bôi đen cả cột (Ctrl+Shift+↓) → Ctrl+C → bấm vào ô tương ứng → Ctrl+V. Mỗi dòng là 1 máy, các cột phải cùng thứ tự dòng.
       Cột Sale nhận <b>tên đăng nhập</b> hoặc <b>họ tên</b> của sale.</p>
       <div class="pgrid">${PCOLS.map(([k, label]) => `<div><label class="f" for="pc_${k}">${label} <span class="muted" data-cnt="${k}"></span></label>
-        <textarea id="pc_${k}" data-col="${k}" spellcheck="false" placeholder="${ph[k] || ''}">${esc(P[k])}</textarea></div>`).join('')}</div>
+        <textarea id="pc_${k}" data-col="${k}" spellcheck="false" placeholder="${ph[k] || ''}">${esc(P[k])}</textarea></div>`).join('')}</div>`
+      : `<p class="muted small" style="margin-top:0">Copy cả bảng (bảng Claude gửi, hoặc bôi đen các cột trong Excel) rồi dán <b>1 lần</b> vào ô dưới — app tự tách cột theo thứ tự
+      <b>IMEI · Model · Kênh · Sale · Ngày chấm · Ngày active</b>. Cột Sale nhận tên đăng nhập hoặc họ tên.</p>
+      <label class="f" for="pc_imei">Bảng IMEI <span class="muted" data-cnt="imei"></span></label>
+      <textarea id="pc_imei" data-col="imei" spellcheck="false" style="width:100%;min-height:220px;font-family:ui-monospace,monospace;font-size:13px"
+        placeholder="861234567890123 | A6 Pro | MWG | linh.tran | 06/12/2026 | 04/12/2026&#10;861234567890131 | Reno14 F | VTS | tung | 06/12/2026 | 04/12/2026">${esc(P.imei)}</textarea>`}
     </div>
     <div class="card"><h3>2. Giá trị mặc định (dùng khi cột Sale / Ngày chấm để trống)</h3>
       <div class="row">
@@ -1614,6 +1620,11 @@
     </div>
     <div class="card" id="pprev"></div>`;
     $$('#imBody [data-col]').forEach(t => t.oninput = () => { P[t.dataset.col] = t.value; renderPastePreview(); });
+    $('#pmode').onclick = () => {
+      if (cols) { for (const [k] of PCOLS.slice(1)) P[k] = ''; P.mode = 'one'; }   // về dán 1 lần: bỏ dữ liệu các cột riêng
+      else P.mode = 'cols';
+      renderPaste();
+    };
     $('#psale').onchange = e => { P.defSale = e.target.value; renderPastePreview(); };
     $('#pdate').onchange = e => { P.defDate = e.target.value; renderPastePreview(); };
     $('#paddsale').onclick = () => editUser(null, async (un) => { S.users = await Api.users(); P.defSale = un; renderPaste(); });
