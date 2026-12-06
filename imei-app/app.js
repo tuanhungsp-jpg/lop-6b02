@@ -27,6 +27,26 @@
   const grp = t => t.shop || t.channel || '(Chưa ghi shop)';
   /* Hạn chấm theo ngày active: chấm trong DL ngày kể từ ngày tiếp theo → hạn = active + DL */
   const DL = +cfg.deadlineDays || 6;
+  /* Giới hạn: 1 sale không chấm quá MAXCH máy của cùng 1 kênh trong cùng 1 ngày */
+  const MAXCH = +cfg.maxPerChannel || 4;
+  const chKey = t => String(t.channel || t.shop || '').trim().toLowerCase();
+  const chLabel = t => t.channel || t.shop || '(chưa ghi kênh)';
+  function overloads(list) {
+    const m = new Map();
+    for (const t of list) { const k = t.sale + '|' + chKey(t) + '|' + t.date; if (!m.has(k)) m.set(k, []); m.get(k).push(t); }
+    return [...m.values()].filter(r => r.length > MAXCH).map(rows => ({ sale: rows[0].sale, ck: chKey(rows[0]), ch: chLabel(rows[0]), date: rows[0].date, rows }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.sale.localeCompare(b.sale) || a.ck.localeCompare(b.ck));
+  }
+  const overLine = g => `👤 <b>${esc(userName(g.sale))}</b> · ${esc(g.ch)} · ${fmtDate(g.date)}: <b>${g.rows.length} máy</b> <span style="color:var(--danger)">(dư ${g.rows.length - MAXCH})</span>`;
+  // Xem trước khi giao: gộp với IMEI đang có (tháng đang xem) để báo trước nhóm sẽ bị quá tải
+  function overloadNote(out) {
+    const imeis = new Set(out.map(r => r.imei));
+    const all = (S.all || []).filter(t => !imeis.has(t.imei)).concat(out.map((r, i) => Object.assign({}, r, { id: -1 - i })));
+    const ov = overloads(all).filter(g => g.rows.some(t => t.id < 0));
+    return ov.length ? `<div class="alert bad"><span>🚦</span><div><b>${ov.length} nhóm sẽ vượt ${MAXCH} máy/kênh/ngày</b> (1 sale chấm quá ${MAXCH} máy cùng kênh trong 1 ngày):
+      <div class="small" style="margin-top:4px">${ov.map(overLine).join('<br>')}</div>
+      <div class="small muted" style="margin-top:4px">Nên sửa ngày chấm trước khi giao. Nếu vẫn giao, sau đó vào <b>Danh sách IMEI</b> bấm <b>📅 Rời ngày</b>.</div></div></div>` : '';
+  }
   function dlInfo(t) {
     if (!t.active_date || t.done) return null;
     const d = Api.addDays(t.active_date, DL), n = dayDiff(d);
@@ -1303,6 +1323,10 @@
   }
   function filtered() {
     const q = S.f.q.trim().toLowerCase();
+    if (S.f.st === 'over') {
+      const rows = overloads(S.all).flatMap(g => g.rows);
+      return rows.filter(t => (!S.f.sale || t.sale === S.f.sale) && (!q || (t.imei + ' ' + (t.shop || '') + ' ' + (t.model || '')).toLowerCase().includes(q)));
+    }
     if (S.f.st === 'dup') return (S.dupRows || []).filter(t => (!S.f.sale || t.sale === S.f.sale)
       && (!q || (t.imei + ' ' + (t.shop || '') + ' ' + (t.model || '')).toLowerCase().includes(q)));
     return S.all.filter(t => (!S.f.sale || t.sale === S.f.sale) && (!S.f.day || t.date === S.f.day)
@@ -1310,11 +1334,12 @@
       && (!q || (t.imei + ' ' + (t.shop || '') + ' ' + (t.model || '')).toLowerCase().includes(q)));
   }
   function renderAList() {
+    const ov = overloads(S.all);
     const sales = [...new Set(S.all.map(t => t.sale))].sort();
     if (S.f.sale && !sales.includes(S.f.sale)) sales.unshift(S.f.sale);
     $('#ab').innerHTML = rangeBar() + `<div class="card"><div class="row">
         <div><label class="f">Sale</label><select id="fs"><option value="">Tất cả sale</option>${sales.map(s => `<option value="${esc(s)}" ${S.f.sale === s ? 'selected' : ''}>${esc(userName(s))} (${esc(s)})</option>`).join('')}</select></div>
-        <div><label class="f">Trạng thái</label><select id="fst">${[['', 'Tất cả'], ['pending', 'Chưa chấm'], ['late', 'Quá hạn'], ['today', 'Hôm nay chưa chấm'], ['next', 'Sắp tới'], ['dl', 'Sắp hết hạn active (≤2 ngày)'], ['done', 'Đã chấm'], ['dup', '⚠️ IMEI trùng (mọi tháng)']].map(([v, t]) => `<option value="${v}" ${S.f.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div><label class="f">Trạng thái</label><select id="fst">${[['', 'Tất cả'], ['pending', 'Chưa chấm'], ['late', 'Quá hạn'], ['today', 'Hôm nay chưa chấm'], ['next', 'Sắp tới'], ['dl', 'Sắp hết hạn active (≤2 ngày)'], ['done', 'Đã chấm'], ['dup', '⚠️ IMEI trùng (mọi tháng)'], ['over', `🚦 Quá ${MAXCH} máy/kênh/ngày`]].map(([v, t]) => `<option value="${v}" ${S.f.st === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div><label class="f">Tìm kiếm</label><input type="search" id="fq" placeholder="IMEI, shop, model" value="${esc(S.f.q)}"></div>
       </div>${S.f.day ? `<div style="margin-top:10px" class="chips"><span class="chip">Ngày ${fmtDate(S.f.day)} <button class="btn sm ghost" id="clrDay" aria-label="Bỏ lọc ngày">✕</button></span></div>` : ''}
       <div class="row" style="margin-top:12px">
@@ -1324,7 +1349,12 @@
       </div></div>
       ${S.dupN && S.dupN.size ? `<div class="alert bad"><span>⚠️</span><div><b>Có ${S.dupN.size} IMEI bị trùng</b> (${S.dupRows.length} dòng) — các dòng tô đỏ. Bấm <b>🧹 Xoá IMEI dư</b> để giữ 1 dòng đúng cho mỗi IMEI (dòng đã chấm được giữ nguyên).</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto">${S.f.st === 'dup' ? '' : '<button class="btn sm" id="goDup">Lọc IMEI trùng</button>'}<button class="btn sm danger" id="cleanDup">🧹 Xoá IMEI dư</button></div></div>` : ''}
+      ${ov.length ? `<div class="alert bad"><span>🚦</span><div style="flex:1"><b>${ov.length} nhóm vượt ${MAXCH} máy/kênh/ngày</b> — 1 sale không chấm quá ${MAXCH} máy cùng kênh trong 1 ngày. Bấm <b>📅 Rời ngày</b> để chuyển máy dư sang ngày khác.
+        <div class="over-list">${ov.map((g, i) => `<div>${overLine(g)} <button class="btn sm" data-ovm="${i}">📅 Rời ngày</button></div>`).join('')}</div></div>
+        ${S.f.st === 'over' ? '' : '<div style="margin-left:auto"><button class="btn sm" id="goOver">Lọc dòng quá tải</button></div>'}</div>` : ''}
       <div class="card"><div class="tbl-wrap" id="ltbl"></div></div>`;
+    if ($('#goOver')) $('#goOver').onclick = () => { S.f.st = 'over'; S.f.day = ''; S.sel.clear(); renderAList(); };
+    $$('[data-ovm]').forEach(b => b.onclick = () => moveOverload(ov[+b.dataset.ovm]));
     if ($('#goDup')) $('#goDup').onclick = () => { S.f.st = 'dup'; S.f.day = ''; S.sel.clear(); renderAList(); };
     if ($('#cleanDup')) $('#cleanDup').onclick = cleanDuplicates;
     bindRange();
@@ -1343,12 +1373,29 @@
     $('#bExp').onclick = exportExcel;
     renderATable();
   }
-  // Quản lý sửa ngày chấm
-  function editTaskDate(ids) {
+  function moveOverload(g) {
+    const need = g.rows.length - MAXCH;
+    const pick = g.rows.filter(t => !t.done).sort((a, b) => b.id - a.id).slice(0, need);
+    if (!pick.length) { toast('Các máy trong nhóm này đều đã chấm — không cần rời ngày'); return; }
+    const lim = pick.map(t => t.active_date ? Api.addDays(t.active_date, DL) : null).filter(Boolean).sort()[0] || Api.addDays(g.date, 14);
+    const cnt = d => S.all.filter(t => t.sale === g.sale && chKey(t) === g.ck && t.date === d).length;
+    let best = null;
+    for (let d = Api.addDays(g.date, 1); d <= lim; d = Api.addDays(d, 1)) if (d >= Api.today() && cnt(d) + pick.length <= MAXCH) { best = d; break; }
+    if (!best) for (let d = Api.addDays(g.date, -1); d >= Api.today(); d = Api.addDays(d, -1)) if (cnt(d) + pick.length <= MAXCH) { best = d; break; }
+    editTaskDate(pick.map(t => t.id), {
+      date: best || Api.addDays(g.date, 1), max: lim,
+      info: `<p>${overLine(g)}</p><p>Chuyển <b>${pick.length}</b> máy chưa chấm sang ngày khác:<br><span class="mono small">${pick.map(t => esc(t.imei)).join('<br>')}</span></p>
+        ${pick.length < need ? `<p class="small" style="color:var(--warn)">Chỉ còn ${pick.length} máy chưa chấm để chuyển.</p>` : ''}
+        ${best ? `<p class="small muted">Gợi ý ngày ${fmtDate(best)}: sale còn chỗ (≤ ${MAXCH} máy kênh này) và trong hạn chấm.</p>` : `<p class="small" style="color:var(--warn)">Không tìm được ngày trống trong hạn — anh chọn ngày khác hoặc giao bớt cho sale khác.</p>`}`
+    });
+  }
+  // Quản lý sửa ngày chấm (opt: { date, max, info } khi rời ngày)
+  function editTaskDate(ids, opt) {
+    opt = opt || {};
     const first = S.all.find(t => t.id === ids[0]);
-    modal(`<h3>Sửa ngày chấm</h3>
-      <p>${ids.length === 1 ? `IMEI <b class="mono">${esc(first.imei)}</b> · ${esc(userName(first.sale))} · đang chấm ngày <b>${fmtDate(first.date)}</b>` : `<b>${ids.length}</b> IMEI đã chọn`}</p>
-      <label class="f" for="nd">Ngày chấm mới</label><input type="date" id="nd" value="${first ? first.date : Api.today()}" ${ids.length === 1 && first && first.active_date ? `max="${Api.addDays(first.active_date, DL)}"` : ''}>
+    modal(`<h3>${opt.info ? '📅 Rời ngày chấm' : 'Sửa ngày chấm'}</h3>
+      ${opt.info ? opt.info : `<p>${ids.length === 1 ? `IMEI <b class="mono">${esc(first.imei)}</b> · ${esc(userName(first.sale))} · đang chấm ngày <b>${fmtDate(first.date)}</b>` : `<b>${ids.length}</b> IMEI đã chọn`}</p>`}
+      <label class="f" for="nd">Ngày chấm mới</label><input type="date" id="nd" value="${opt.date || (first ? first.date : Api.today())}" ${opt.max ? `max="${opt.max}"` : ids.length === 1 && first && first.active_date ? `max="${Api.addDays(first.active_date, DL)}"` : ''}>
       ${ids.length === 1 && first && first.active_date ? `<p class="muted small">Active ${fmtDate(first.active_date)} → ngày chấm muộn nhất: <b>${fmtDate(Api.addDays(first.active_date, DL))}</b></p>` : `<p class="muted small">Ngày chấm không được sau ngày active + ${DL} ngày.</p>`}
       <div class="err" id="nde"></div>
       <div class="acts"><button class="btn" data-x>Huỷ</button><button class="btn primary" data-ok>Lưu ngày mới</button></div>`, (m, close) => {
@@ -1644,6 +1691,7 @@
         <div class="stat today"><b>${res.dup + ex.existed}</b><span>Trùng: ${res.dup} trong ô dán · ${ex.existed} đã có trên hệ thống</span></div>
         <div class="stat late"><b>${res.errors.length}</b><span>Dòng lỗi (bỏ qua)</span></div>
       </div>
+      ${overloadNote(res.out)}
       ${ex.checking ? '<p class="small muted">⏳ Đang kiểm tra IMEI đã có trên hệ thống…</p>' : ex.existed ? `<div class="alert mid">Bỏ qua <b>${ex.existed}</b> IMEI đã có trên hệ thống — chỉ giao <b>${res.out.length}</b> IMEI mới.</div>` : ''}
       ${res.warn.map(w => `<div class="alert mid">${esc(w)}</div>`).join('')}
       ${res.odd ? `<div class="alert mid">${res.odd} IMEI không đủ 15 chữ số — vẫn nhập, anh kiểm tra lại nếu cần.</div>` : ''}
@@ -1707,11 +1755,16 @@
         : `📣 Đã nhắn Zalo cho ${zn.sent.length} sale.${zn.not_linked.length ? ` <span style="color:var(--warn)">${zn.not_linked.length} sale chưa liên kết Zalo: ${zn.not_linked.map(u => esc(userName(u))).join(', ')}</span>` : ''}`;
       if (!dates.some(d => d >= S.f.from && d <= S.f.to)) setMonth(ym(dates[0]));
       await loadAdmin();
+      const sal = new Set(rows.map(r => r.sale)), ovr = overloads(S.all).filter(g => sal.has(g.sale) && dates.includes(g.date));
       modal(`<h3>Nhập xong</h3><p>Thêm mới <b>${tot.inserted}</b> IMEI.${tot.existed ? ` Bỏ qua <b>${tot.existed}</b> IMEI đã có trên hệ thống.` : ''}${tot.users_created ? `<br>Tạo mới <b>${tot.users_created}</b> tài khoản sale, mật khẩu: <b class="mono">${esc(pw)}</b>` : ''}</p>
         ${tot.over ? `<p class="small" style="color:var(--danger)">⛔ Bỏ qua ${tot.over} IMEI có ngày chấm vượt hạn (ngày active + ${DL}).</p>` : ''}
         ${zMsg ? `<p class="small">${zMsg}</p>` : ''}
+        ${ovr.length ? `<div class="alert bad"><span>🚦</span><div><b>${ovr.length} nhóm vượt ${MAXCH} máy/kênh/ngày</b> — cần rời ngày:<div class="small" style="margin-top:4px">${ovr.map(overLine).join('<br>')}</div></div></div>` : ''}
         ${tot.users_created ? '<p class="muted small">Gửi tên đăng nhập + mật khẩu cho từng sale (xem tab Tài khoản) và nhắc họ đổi mật khẩu.</p>' : ''}
-        <div class="acts"><button class="btn primary" data-x>OK</button></div>`, (m, close) => m.querySelector('[data-x]').onclick = close);
+        <div class="acts">${ovr.length ? '<button class="btn primary" data-ov>📅 Xem & rời ngày</button><button class="btn" data-x>Để sau</button>' : '<button class="btn primary" data-x>OK</button>'}</div>`, (m, close) => {
+        m.querySelector('[data-x]').onclick = close;
+        if (m.querySelector('[data-ov]')) m.querySelector('[data-ov]').onclick = () => { close(); S.tab = 'list'; S.f.st = 'over'; S.f.day = ''; S.f.sale = ''; S.sel.clear(); renderAdmin(); };
+      });
     } catch (e) { fail(e); btn.disabled = false; $('#prog').textContent = tot.inserted + tot.updated ? `Đã nhập được ${tot.inserted + tot.updated} dòng trước khi lỗi` : ''; }
   }
 
@@ -1801,6 +1854,7 @@
         <div class="stat next"><b>${sales.length}</b><span>Sale · ${dates.length} ngày</span></div>
         <div class="stat today"><b>${res.dup + ex.existed}</b><span>Trùng: ${res.dup} trong file · ${ex.existed} đã có trên hệ thống</span></div>
       </div>
+      ${overloadNote(res.out)}
       ${ex.checking ? '<p class="small muted">⏳ Đang kiểm tra IMEI đã có trên hệ thống…</p>' : ex.existed ? `<div class="alert mid">Bỏ qua <b>${ex.existed}</b> IMEI đã có trên hệ thống — chỉ nhập <b>${res.out.length}</b> IMEI mới.</div>` : ''}
       ${res.odd ? `<div class="alert mid">${res.odd} IMEI không đủ 15 chữ số — vẫn nhập, anh kiểm tra lại nếu cần.</div>` : ''}
       ${res.errors.length ? `<details style="margin-top:10px"><summary class="small">Xem dòng lỗi</summary><div class="small muted">${res.errors.slice(0, 50).map(esc).join('<br>')}${res.errors.length > 50 ? '<br>…' : ''}</div></details>` : ''}
