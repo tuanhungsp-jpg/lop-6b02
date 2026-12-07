@@ -461,7 +461,7 @@
           <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="chk" id="slp" ${F.pg ? 'checked' : ''}> Chỉ shop có PG</label>
           <span class="muted small">${view.length} shop</span></div>
         <div class="tbl-wrap"><table><thead><tr><th>Shop</th>${head}<th class="num">PG</th><th class="num">Target/PG</th>${admin && !F.sale ? '<th>Sale</th>' : ''}</tr></thead><tbody>
-        ${view.map(g => `<tr><td><b>${esc(g.name)}</b><div class="muted small">${esc(g.ch)}${g.code ? ' ' + esc(g.code) : ''}${g.store ? ' · Store ' + esc(g.store) : ''}</div></td>${cols(g)}
+        ${view.map(g => `<tr><td><b>${esc(g.name)}</b><div class="muted small">${esc(g.ch)}${g.code ? ' ' + esc(g.code) : ''}${g.store ? ' · Store ' + esc(g.store) : ''}${g.extra ? ' · <span style="color:var(--warn)">chưa có target</span>' : ''}</div>${g.pgn && g.pgn.length ? `<div class="small" style="color:var(--info)">👤 ${g.pgn.map(esc).join(', ')}</div>` : ''}</td>${cols(g)}
           <td class="num">${g.pg ? `<span class="pill ${g.pg > 1 ? 'next' : 'done'}">${g.pg} PG</span>` : '<span class="muted small">—</span>'}</td><td class="num">${g.pg ? slNum(g.target / g.pg) : ''}</td>${admin && !F.sale ? `<td class="small">${esc(g.sale)}</td>` : ''}</tr>`).join('')}
         </tbody></table></div></div>
       ${has ? `<div class="card"><h3>Bán theo ngày</h3><div class="tbl-wrap"><table class="sl-days"><thead><tr><th>Shop</th>${days.map(d => `<th class="num">${+d.slice(8)}</th>`).join('')}<th class="num">Tổng</th></tr></thead><tbody>

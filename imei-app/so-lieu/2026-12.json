@@ -1,7 +1,7 @@
 {
  "month": "2026-12",
- "updated": null,
- "note": "Target máy T12 = máy OPPO bán ra 01/12 → 31/12/2026 (ERP) tại shop MWG, Viettel, FPT, CellphoneS — theo bảng target lập 02/12/2026. Shop chỉ có target IoT không đưa vào.",
+ "updated": "2026-12-07",
+ "note": "Target máy T12 = máy OPPO bán ra 01/12 → 31/12/2026 (ERP) tại shop MWG, Viettel, FPT, CellphoneS — theo bảng target lập 02/12/2026. Shop chỉ có target IoT không đưa vào. Số bán: cột Sellout file \"Report by store Detail\".",
  "sales": [
   {
    "name": "Nguyễn Thế Anh",
@@ -31,8 +31,14 @@
    "store": "30887",
    "pg": 2,
    "target": 63,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-02": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Hoàng Thị Thảo",
+    "Đàm Thị Lệ"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -42,8 +48,14 @@
    "store": "13246",
    "pg": 1,
    "target": 41,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-02": 2,
+    "2026-12-03": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Lương Thị Tươi"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -53,8 +65,13 @@
    "store": "14333",
    "pg": 1,
    "target": 39,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-02": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Nguyễn Hồng Vân"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -64,8 +81,14 @@
    "store": "14028",
    "pg": 1,
    "target": 35,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-01": 1,
+    "2026-12-03": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Vi Thu Trang"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -75,8 +98,13 @@
    "store": "18722",
    "pg": 1,
    "target": 34,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-03": 2
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Dương Thị Mai"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -86,8 +114,13 @@
    "store": "16956",
    "pg": 1,
    "target": 20,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-03": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Dương Thị Quyến"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -108,8 +141,13 @@
    "store": "10494",
    "pg": 1,
    "target": 20,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-02": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Lộc Văn Thăng"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -163,8 +201,14 @@
    "store": "18507",
    "pg": 1,
    "target": 25,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-01": 2,
+    "2026-12-03": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Hoàng Thị Nga"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -174,8 +218,13 @@
    "store": "24694",
    "pg": 1,
    "target": 25,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-02": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Hà Thị Lan Hương"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -185,8 +234,13 @@
    "store": "31663",
    "pg": 1,
    "target": 21,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-02": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Đinh Thị Thương"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -196,8 +250,14 @@
    "store": "21771",
    "pg": 1,
    "target": 20,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-01": 3,
+    "2026-12-02": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Đặng Hữu Minh"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -229,7 +289,9 @@
    "store": "21501",
    "pg": 0,
    "target": 6,
-   "d": {},
+   "d": {
+    "2026-12-03": 1
+   },
    "u": "theanh.nguyen2"
   },
   {
@@ -240,7 +302,9 @@
    "store": "20592",
    "pg": 0,
    "target": 5,
-   "d": {},
+   "d": {
+    "2026-12-01": 1
+   },
    "u": "theanh.nguyen2"
   },
   {
@@ -273,7 +337,9 @@
    "store": "24134",
    "pg": 0,
    "target": 3,
-   "d": {},
+   "d": {
+    "2026-12-02": 1
+   },
    "u": "theanh.nguyen2"
   },
   {
@@ -284,7 +350,9 @@
    "store": "28900",
    "pg": 0,
    "target": 2,
-   "d": {},
+   "d": {
+    "2026-12-02": 1
+   },
    "u": "theanh.nguyen2"
   },
   {
@@ -306,8 +374,13 @@
    "store": "353",
    "pg": 1,
    "target": 60,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-04": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Hoàng Mỹ Hảo"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -317,8 +390,16 @@
    "store": "23724",
    "pg": 1,
    "target": 29,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-01": 1,
+    "2026-12-02": 1,
+    "2026-12-03": 1,
+    "2026-12-05": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Hoàng Thùy Linh"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -328,8 +409,13 @@
    "store": "20673",
    "pg": 1,
    "target": 21,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-04": 2
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Nguyễn Minh Tuân"
+   ]
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -361,8 +447,17 @@
    "store": "32480",
    "pg": 2,
    "target": 25,
-   "d": {},
-   "u": "theanh.nguyen2"
+   "d": {
+    "2026-12-01": 2,
+    "2026-12-02": 2,
+    "2026-12-03": 1,
+    "2026-12-05": 1,
+    "2026-12-06": 1
+   },
+   "u": "theanh.nguyen2",
+   "pgn": [
+    "Phùng Thị Hồng"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -372,8 +467,14 @@
    "store": "697",
    "pg": 2,
    "target": 50,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-03": 1
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Nguyễn Thị Yến Linh",
+    "Đinh Thị Minh Phượng"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -383,8 +484,14 @@
    "store": "10680",
    "pg": 2,
    "target": 33,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-03": 1
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Nguyễn Thị Diệu Ninh",
+    "Nguyễn Thị Ngân"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -394,8 +501,14 @@
    "store": "14142",
    "pg": 2,
    "target": 25,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-03": 1
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Nguyễn Thị Thu Hiếu",
+    "Nông Thị Hồng Ánh"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -405,8 +518,13 @@
    "store": "25027",
    "pg": 1,
    "target": 22,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-03": 1
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Nguyễn Thị Hồng Linh"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -416,8 +534,13 @@
    "store": "7175",
    "pg": 1,
    "target": 20,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-02": 1
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Nguyễn Văn Lương"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -526,7 +649,9 @@
    "store": "12515",
    "pg": 0,
    "target": 5,
-   "d": {},
+   "d": {
+    "2026-12-01": 2
+   },
    "u": "thactung.nguyen"
   },
   {
@@ -581,8 +706,14 @@
    "store": "989",
    "pg": 1,
    "target": 71,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-03": 1,
+    "2026-12-05": 2
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Lò Thị Ngọc Bích"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -592,8 +723,14 @@
    "store": "16300",
    "pg": 1,
    "target": 31,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-02": 1,
+    "2026-12-04": 1
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Nguyễn Thị Hương Giang"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -614,8 +751,13 @@
    "store": "17716",
    "pg": 1,
    "target": 20,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-05": 1
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Nguyễn Thị Lịch"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -625,8 +767,15 @@
    "store": "11366",
    "pg": 1,
    "target": 28,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-01": 1,
+    "2026-12-06": 2,
+    "2026-12-07": 1
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Hà Tố Uyên"
+   ]
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -636,8 +785,19 @@
    "store": "32867",
    "pg": 2,
    "target": 25,
-   "d": {},
-   "u": "thactung.nguyen"
+   "d": {
+    "2026-12-01": 2,
+    "2026-12-02": 3,
+    "2026-12-03": 3,
+    "2026-12-04": 3,
+    "2026-12-05": 3,
+    "2026-12-06": 2
+   },
+   "u": "thactung.nguyen",
+   "pgn": [
+    "Nguyễn Thị Minh",
+    "Phạm Văn Tùng"
+   ]
   },
   {
    "sale": "Trần Thị Linh",
@@ -647,8 +807,15 @@
    "store": "12424",
    "pg": 2,
    "target": 63,
-   "d": {},
-   "u": "linh.tran"
+   "d": {
+    "2026-12-02": 3,
+    "2026-12-03": 2
+   },
+   "u": "linh.tran",
+   "pgn": [
+    "Bùi Thu Thủy",
+    "Nguyễn Thị Hoa"
+   ]
   },
   {
    "sale": "Trần Thị Linh",
@@ -669,8 +836,15 @@
    "store": "29315",
    "pg": 2,
    "target": 62,
-   "d": {},
-   "u": "linh.tran"
+   "d": {
+    "2026-12-01": 2,
+    "2026-12-02": 2
+   },
+   "u": "linh.tran",
+   "pgn": [
+    "Lương Thị Hương",
+    "Nguyễn Thị Thoa"
+   ]
   },
   {
    "sale": "Trần Thị Linh",
@@ -680,8 +854,14 @@
    "store": "11580",
    "pg": 2,
    "target": 49,
-   "d": {},
-   "u": "linh.tran"
+   "d": {
+    "2026-12-01": 1,
+    "2026-12-02": 1
+   },
+   "u": "linh.tran",
+   "pgn": [
+    "Phạm Chi Mai"
+   ]
   },
   {
    "sale": "Trần Thị Linh",
@@ -691,8 +871,13 @@
    "store": "10545",
    "pg": 1,
    "target": 35,
-   "d": {},
-   "u": "linh.tran"
+   "d": {
+    "2026-12-01": 2
+   },
+   "u": "linh.tran",
+   "pgn": [
+    "Nguyễn Thị Nguyệt"
+   ]
   },
   {
    "sale": "Trần Thị Linh",
@@ -702,8 +887,14 @@
    "store": "15811",
    "pg": 1,
    "target": 34,
-   "d": {},
-   "u": "linh.tran"
+   "d": {
+    "2026-12-01": 1,
+    "2026-12-02": 1
+   },
+   "u": "linh.tran",
+   "pgn": [
+    "Bùi Thị Mỹ Linh"
+   ]
   },
   {
    "sale": "Trần Thị Linh",
@@ -801,8 +992,16 @@
    "store": "7559",
    "pg": 2,
    "target": 25,
-   "d": {},
-   "u": "linh.tran"
+   "d": {
+    "2026-12-04": 3,
+    "2026-12-05": 2,
+    "2026-12-06": 6
+   },
+   "u": "linh.tran",
+   "pgn": [
+    "Nguyễn Ngọc Anh",
+    "Ngô Thị Thêu"
+   ]
   },
   {
    "sale": "Trần Thị Linh",
@@ -823,8 +1022,16 @@
    "store": "24625",
    "pg": 1,
    "target": 57,
-   "d": {},
-   "u": "linh.tran"
+   "d": {
+    "2026-12-01": 1,
+    "2026-12-03": 1,
+    "2026-12-04": 2,
+    "2026-12-06": 1
+   },
+   "u": "linh.tran",
+   "pgn": [
+    "Hà Thị Thúy"
+   ]
   },
   {
    "sale": "Trần Thị Linh",
@@ -845,8 +1052,35 @@
    "store": "29747",
    "pg": 1,
    "target": 33,
-   "d": {},
-   "u": "linh.tran"
+   "d": {
+    "2026-12-04": 2,
+    "2026-12-05": 3,
+    "2026-12-06": 3
+   },
+   "u": "linh.tran",
+   "pgn": [
+    "Trần Thanh Tùng"
+   ]
+  },
+  {
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "ch": "Viettel",
+   "name": "QL 1A, Khối 8 (Ngã tư Mỹ Sơn)- Lạng Sơn",
+   "code": "LSN16",
+   "store": "31666",
+   "pg": 1,
+   "target": 0,
+   "d": {
+    "2026-12-04": 4,
+    "2026-12-05": 2,
+    "2026-12-06": 2,
+    "2026-12-07": 4
+   },
+   "extra": true,
+   "pgn": [
+    "Phạm Thị Minh Phượng"
+   ]
   }
  ]
 }
