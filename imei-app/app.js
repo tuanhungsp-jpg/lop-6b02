@@ -384,18 +384,20 @@
   }
 
   /* ---- Số liệu bán hàng & tiến độ target: đọc so-lieu/<YYYY-MM>.json (Claude cập nhật từ file anh gửi)
-     { month, updated:'YYYY-MM-DD', note, sales:[{name,target}], pgs:[{name,shop,sale,target,d:{'YYYY-MM-DD':n}}] }
-     Admin thấy hết; sale chỉ thấy dòng của mình + PG thuộc mình (khớp theo họ tên / tên đăng nhập). ---- */
+     { month, updated:'YYYY-MM-DD'|null, note, sales:[{name,area,target}],
+       shops:[{sale,ch,name,code,store,pg,target,d:{'YYYY-MM-DD':n}}] }
+     Admin thấy hết; sale chỉ thấy số của mình (khớp theo họ tên / tên đăng nhập). Tiến độ PG = tiến độ shop (target/PG = target shop ÷ số PG). ---- */
   const slLive = () => S.mod === 'sl' && !!$('#slb');
   const slGet = async f => { const r = await fetch(`so-lieu/${f}?v=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error('Chưa có số liệu bán hàng.'); return r.json(); };
   const slPct = (a, t) => t ? Math.round(a / t * 100) : 0;
   const slNum = n => (Math.round(n * 10) / 10).toLocaleString('vi-VN');
-  function slBar(a, t, exp) {
-    const p = t ? a / t : 0, cls = !t ? '' : p >= exp ? 'ok' : p >= exp * 0.85 ? 'warn' : 'bad';
-    return `<div class="tgbar ${cls}"><div class="prog tg"><i style="width:${Math.min(100, p * 100).toFixed(1)}%"></i>${t ? `<em style="left:${(exp * 100).toFixed(1)}%" title="Tiến độ chuẩn"></em>` : ''}</div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
+  const SL_CH = ['TGDĐ', 'ĐMX', 'Viettel', 'FPT', 'CellphoneS'];
+  function slBar(a, t, exp, has) {
+    const p = t ? a / t : 0, cls = !t || !has ? '' : p >= exp ? 'ok' : p >= exp * 0.85 ? 'warn' : 'bad';
+    return `<div class="tgbar ${cls}"><div class="prog tg"><i style="width:${Math.min(100, p * 100).toFixed(1)}%"></i>${t && has ? `<em style="left:${(exp * 100).toFixed(1)}%" title="Tiến độ chuẩn"></em>` : ''}</div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
   }
   async function renderSL() {
-    $('#main').innerHTML = '<div id="slb"><div class="boot">Đang tải…</div></div>';
+    if (!$('#slb')) $('#main').innerHTML = '<div id="slb"><div class="boot">Đang tải…</div></div>';
     let idx, M;
     try {
       idx = await slGet('index.json');
@@ -412,52 +414,66 @@
     const admin = S.user.role === 'admin', months = idx.months.slice().sort().reverse();
     const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean), mine = n => me.includes(norm(n));
     const [y, mo] = M.month.split('-').map(Number), nDays = new Date(y, mo, 0).getDate();
-    const upd = M.updated || `${M.month}-01`, el = upd.slice(0, 7) === M.month ? +upd.slice(8, 10) : nDays;
-    const exp = el / nDays, left = nDays - el;
+    const upd = M.updated, has = !!upd;
+    const el = !has ? 0 : upd.slice(0, 7) === M.month ? +upd.slice(8, 10) : nDays, exp = el / nDays, left = nDays - el;
     const days = []; for (let i = 1; i <= el; i++) days.push(`${M.month}-${pad(i)}`);
-    // PG
-    let pgs = (M.pgs || []).map(g => { const sold = Object.values(g.d || {}).reduce((a, b) => a + (+b || 0), 0); return Object.assign({}, g, { sold, last: +(g.d || {})[upd] || 0 }); });
-    // Sale: target lấy theo bảng sales, thiếu thì cộng target PG
-    const saleNames = [...new Set([...(M.sales || []).map(x => x.name), ...pgs.map(g => g.sale)].filter(Boolean))];
-    let sales = saleNames.map(n => {
-      const my = pgs.filter(g => norm(g.sale) === norm(n)), st = (M.sales || []).find(x => norm(x.name) === norm(n));
-      return { name: n, target: st && st.target != null ? +st.target : my.reduce((a, g) => a + (+g.target || 0), 0), sold: my.reduce((a, g) => a + g.sold, 0), last: my.reduce((a, g) => a + g.last, 0), n: my.length };
-    });
-    if (!admin) { sales = sales.filter(x => mine(x.name)); pgs = pgs.filter(g => mine(g.sale)); }
-    if (admin && S.slSale && !sales.some(x => x.name === S.slSale)) S.slSale = '';
-    const pgShown = (admin && S.slSale ? pgs.filter(g => norm(g.sale) === norm(S.slSale)) : pgs).slice().sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.sold - a.sold);
-    const tot = admin && S.slSale ? sales.filter(x => x.name === S.slSale) : sales;
-    const T = { target: tot.reduce((a, x) => a + x.target, 0), sold: tot.reduce((a, x) => a + x.sold, 0), last: tot.reduce((a, x) => a + x.last, 0) };
-    const need = (x) => x.target > x.sold ? (left ? slNum((x.target - x.sold) / left) : `${x.target - x.sold}`) : '✔';
-    const row = x => `<td style="min-width:130px">${slBar(x.sold, x.target, exp)}</td><td class="num"><b>${x.sold}</b>/${x.target || '—'}</td><td class="num">${x.last}</td><td class="num">${x.target ? need(x) : ''}</td>`;
-    const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th><th class="num">Ngày ${fmtDate(upd).slice(0, 5)}</th><th class="num">Cần/ngày</th>`;
+    let shops = (M.shops || []).map(g => { const sold = Object.values(g.d || {}).reduce((a, b) => a + (+b || 0), 0); return Object.assign({}, g, { sold, last: has ? +(g.d || {})[upd] || 0 : 0 }); });
+    const agg = (list, extra) => Object.assign({ target: list.reduce((a, g) => a + (+g.target || 0), 0), sold: list.reduce((a, g) => a + g.sold, 0), last: list.reduce((a, g) => a + g.last, 0),
+      nShop: list.filter(g => g.target).length, pg: list.reduce((a, g) => a + (+g.pg || 0), 0) }, extra);
+    let sales = (M.sales || []).map(x => agg(shops.filter(g => norm(g.sale) === norm(x.name)), { name: x.name, area: x.area }));
+    if (!admin) { sales = sales.filter(x => mine(x.name)); shops = shops.filter(g => mine(g.sale)); }
+    const F = S.slF || (S.slF = { sale: '', ch: '', pg: false });
+    if (F.sale && !sales.some(x => x.name === F.sale)) F.sale = '';
+    const scope = shops.filter(g => (!F.sale || g.sale === F.sale));
+    const view = scope.filter(g => (!F.ch || g.ch === F.ch) && (!F.pg || g.pg > 0))
+      .sort((a, b) => has ? (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target : b.target - a.target);
+    const T = agg(scope);
+    const chans = SL_CH.filter(c => scope.some(g => g.ch === c)).concat([...new Set(scope.map(g => g.ch))].filter(c => !SL_CH.includes(c)));
+    const need = x => x.target > x.sold ? slNum((x.target - x.sold) / (left || 1)) : '✔';
+    const dd = has ? fmtDate(upd).slice(0, 5) : '';
+    const cols = x => `<td style="min-width:130px">${slBar(x.sold, x.target, exp, has)}</td><td class="num"><b>${x.sold}</b>/${x.target || '—'}</td>${has ? `<td class="num">${x.last}</td>` : ''}<td class="num">${x.target ? need(x) : ''}</td>`;
+    const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th>${has ? `<th class="num">Ngày ${dd}</th>` : ''}<th class="num">Cần/ngày</th>`;
     $('#slb').innerHTML = `<div class="card"><div class="row" style="align-items:end">
         <div><label class="f" for="slm">📊 Bán hàng & tiến độ target</label><select id="slm">${months.map(m => `<option value="${m}" ${m === S.slMonth ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></div>
-        ${admin && sales.length > 1 ? `<div><label class="f" for="sls">Sale</label><select id="sls"><option value="">Cả team (${sales.length} sale)</option>${sales.map(x => `<option value="${esc(x.name)}" ${S.slSale === x.name ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}
+        ${admin && sales.length > 1 ? `<div><label class="f" for="sls">Sale</label><select id="sls"><option value="">Cả team (${sales.length} sale)</option>${sales.map(x => `<option value="${esc(x.name)}" ${F.sale === x.name ? 'selected' : ''}>${esc(x.name)}${x.area ? ' · ' + esc(x.area) : ''}</option>`).join('')}</select></div>` : ''}
       </div>
-      <p class="muted small" style="margin:8px 0 0">Số liệu đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.</p></div>
-      ${!sales.length && !pgs.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>` : `
+      <p class="muted small" style="margin:8px 0 0">${has ? `Số bán đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.`
+        : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Anh gửi file bán hàng vào chat để Claude cập nhật.' : ''}`}</p></div>
+      ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng target (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>` : `
       <div class="stats">
-        <div class="stat"><b>${T.target || '—'}</b><span>Target tháng</span></div>
-        <div class="stat done"><b>${T.sold}</b><span>Đã bán · ${T.target ? slPct(T.sold, T.target) + '%' : ''}</span></div>
-        <div class="stat today"><b>${T.last}</b><span>Bán ngày ${fmtDate(upd).slice(0, 5)}</span></div>
-        <div class="stat ${T.target && T.sold / T.target < exp ? 'late' : 'next'}"><b>${T.target ? need(T) : '—'}</b><span>Cần bán mỗi ngày còn lại</span></div>
+        <div class="stat"><b>${T.target}</b><span>Target máy · ${T.nShop} shop · ${T.pg} PG</span></div>
+        <div class="stat done"><b>${T.sold}</b><span>Đã bán · ${slPct(T.sold, T.target)}%</span></div>
+        <div class="stat today"><b>${has ? T.last : '—'}</b><span>${has ? 'Bán ngày ' + dd : 'Bán trong ngày'}</span></div>
+        <div class="stat ${has && T.sold / T.target < exp ? 'late' : 'next'}"><b>${need(T)}</b><span>Cần bán mỗi ngày${has ? ' còn lại' : ` (${nDays} ngày)`}</span></div>
       </div>
-      <div class="card" style="margin-top:12px">${slBar(T.sold, T.target, exp)}</div>
-      ${sales.length ? `<div class="card"><h3>Tiến độ theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th>${head}<th class="num">PG</th></tr></thead><tbody>
-        ${sales.slice().sort((a, b) => slPct(b.sold, b.target) - slPct(a.sold, a.target)).map(x => `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b></td>${row(x)}<td class="num">${x.n}</td></tr>`).join('')}
-      </tbody></table></div></div>` : ''}
-      ${pgShown.length ? `<div class="card"><h3>Tiến độ theo PG${admin && S.slSale ? ` · ${esc(S.slSale)}` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>PG</th>${head}<th>Shop</th>${admin && !S.slSale ? '<th>Sale</th>' : ''}</tr></thead><tbody>
-        ${pgShown.map(g => `<tr><td><b>${esc(g.name)}</b></td>${row(g)}<td class="small">${esc(g.shop || '')}</td>${admin && !S.slSale ? `<td class="small">${esc(g.sale || '')}</td>` : ''}</tr>`).join('')}
+      <div class="card" style="margin-top:12px">${slBar(T.sold, T.target, exp, has)}</div>
+      ${sales.length > 1 && !F.sale ? `<div class="card"><h3>Tiến độ theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th>${head}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
+        ${sales.slice().sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target).map(x => `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b>${x.area ? `<div class="muted small">${esc(x.area)}</div>` : ''}</td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`).join('')}
+        <tr class="sl-tot"><td><b>Cả team</b></td>${cols(T)}<td class="num">${T.nShop}</td><td class="num">${T.pg}</td></tr>
+      </tbody></table></div>${admin ? '<p class="muted small" style="margin-bottom:0">Bấm vào tên sale để xem shop của sale đó.</p>' : ''}</div>` : ''}
+      <div class="card"><h3>Theo kênh${F.sale ? ` · ${esc(F.sale)}` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>Kênh</th>${head}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
+        ${chans.map(c => { const x = agg(scope.filter(g => g.ch === c)); return `<tr class="click" data-ch="${esc(c)}"><td><b>${esc(c)}</b></td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`; }).join('')}
       </tbody></table></div></div>
-      <div class="card"><h3>Bán theo ngày</h3><div class="tbl-wrap"><table class="sl-days"><thead><tr><th>PG</th>${days.map(d => `<th class="num">${+d.slice(8)}</th>`).join('')}<th class="num">Tổng</th></tr></thead><tbody>
-        ${pgShown.map(g => `<tr><td>${esc(g.name)}</td>${days.map(d => { const v = +(g.d || {})[d] || 0; return `<td class="num${v ? '' : ' muted'}">${v || '·'}</td>`; }).join('')}<td class="num"><b>${g.sold}</b></td></tr>`).join('')}
-        <tr class="sl-tot"><td><b>Tổng</b></td>${days.map(d => `<td class="num"><b>${pgShown.reduce((a, g) => a + (+(g.d || {})[d] || 0), 0)}</b></td>`).join('')}<td class="num"><b>${pgShown.reduce((a, g) => a + g.sold, 0)}</b></td></tr>
+      <div class="card"><h3>Tiến độ theo Shop · PG</h3>
+        <div class="row" style="align-items:center;margin-bottom:6px">
+          <div><select id="slc" aria-label="Kênh"><option value="">Tất cả kênh</option>${chans.map(c => `<option ${F.ch === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+          <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="chk" id="slp" ${F.pg ? 'checked' : ''}> Chỉ shop có PG</label>
+          <span class="muted small">${view.length} shop</span></div>
+        <div class="tbl-wrap"><table><thead><tr><th>Shop</th>${head}<th class="num">PG</th><th class="num">Target/PG</th>${admin && !F.sale ? '<th>Sale</th>' : ''}</tr></thead><tbody>
+        ${view.map(g => `<tr><td><b>${esc(g.name)}</b><div class="muted small">${esc(g.ch)}${g.code ? ' ' + esc(g.code) : ''}${g.store ? ' · Store ' + esc(g.store) : ''}</div></td>${cols(g)}
+          <td class="num">${g.pg ? `<span class="pill ${g.pg > 1 ? 'next' : 'done'}">${g.pg} PG</span>` : '<span class="muted small">—</span>'}</td><td class="num">${g.pg ? slNum(g.target / g.pg) : ''}</td>${admin && !F.sale ? `<td class="small">${esc(g.sale)}</td>` : ''}</tr>`).join('')}
+        </tbody></table></div></div>
+      ${has ? `<div class="card"><h3>Bán theo ngày</h3><div class="tbl-wrap"><table class="sl-days"><thead><tr><th>Shop</th>${days.map(d => `<th class="num">${+d.slice(8)}</th>`).join('')}<th class="num">Tổng</th></tr></thead><tbody>
+        ${view.map(g => `<tr><td>${esc(g.name)}</td>${days.map(d => { const v = +(g.d || {})[d] || 0; return `<td class="num${v ? '' : ' muted'}">${v || '·'}</td>`; }).join('')}<td class="num"><b>${g.sold}</b></td></tr>`).join('')}
+        <tr class="sl-tot"><td><b>Tổng</b></td>${days.map(d => `<td class="num"><b>${view.reduce((a, g) => a + (+(g.d || {})[d] || 0), 0)}</b></td>`).join('')}<td class="num"><b>${view.reduce((a, g) => a + g.sold, 0)}</b></td></tr>
       </tbody></table></div></div>` : ''}`}
-      ${admin && M.note ? `<p class="muted small">${esc(M.note)}</p>` : ''}`;
+      ${M.note ? `<p class="muted small">${esc(M.note)}</p>` : ''}`;
     $('#slm').onchange = e => { S.slMonth = e.target.value; renderSL(); };
-    if ($('#sls')) $('#sls').onchange = e => { S.slSale = e.target.value; renderSL(); };
-    if (admin) $$('#slb tr[data-sale]').forEach(r => r.onclick = () => { S.slSale = S.slSale === r.dataset.sale ? '' : r.dataset.sale; renderSL(); });
+    if ($('#sls')) $('#sls').onchange = e => { F.sale = e.target.value; renderSL(); };
+    if ($('#slc')) $('#slc').onchange = e => { F.ch = e.target.value; renderSL(); };
+    if ($('#slp')) $('#slp').onchange = e => { F.pg = e.target.checked; renderSL(); };
+    if (admin) $$('#slb tr[data-sale]').forEach(r => r.onclick = () => { F.sale = r.dataset.sale; F.ch = ''; renderSL(); });
+    $$('#slb tr[data-ch]').forEach(r => r.onclick = () => { F.ch = F.ch === r.dataset.ch ? '' : r.dataset.ch; renderSL(); setTimeout(() => $('#slc') && $('#slc').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); });
   }
 
   /* Bảng dữ liệu chung: headers + rows (mảng ô), có ô tìm kiếm */
