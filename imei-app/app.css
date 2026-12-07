@@ -229,3 +229,20 @@ tr.dup-row .mono { font-weight: 700; }
 /* Quá tải kênh/ngày */
 .over-list { margin-top: 6px; display: grid; gap: 4px; font-size: 13px; }
 .over-list > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Số liệu: thanh tiến độ target */
+.tgbar { display: flex; align-items: center; gap: 8px; }
+.tgbar b { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+.prog.tg { position: relative; height: 10px; flex: 1; overflow: visible; }
+.prog.tg i { border-radius: 9px; }
+.prog.tg em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); border-radius: 1px; }
+.tgbar.ok i { background: var(--ok); } .tgbar.ok b { color: var(--ok); }
+.tgbar.warn i { background: #d97706; } .tgbar.warn b { color: var(--warn); }
+.tgbar.bad i { background: var(--danger); } .tgbar.bad b { color: var(--danger); }
+table.sl-days th, table.sl-days td { padding: 6px 7px; }
+tr.sl-tot td { background: var(--brand-soft); }
+@media (max-width: 480px) {
+  .seg { gap: 3px; padding: 4px; }
+  .mod { gap: 5px; padding: 6px 8px 6px 6px; font-size: 13px; flex: 1 1 0; min-width: 0; }
+  .mod > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mod .mi, .mod .mi svg { width: 26px; height: 26px; }
+}

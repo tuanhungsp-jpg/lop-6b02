@@ -92,9 +92,10 @@
   /* ---------- trạng thái ---------- */
   const ICON_MWG = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#FFD400"/><text x="20" y="24.5" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="12.5" fill="#111">MWG</text></svg>';
   const ICON_IMEI = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#0a7d55"/><rect x="14" y="9" width="12" height="22" rx="2.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M16.6 20.2l2.4 2.4 4.4-4.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const MODS = [['mwg', ICON_MWG, 'MWG'], ['imei', ICON_IMEI, 'Chấm IMEI']];
+  const ICON_SL = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#1d4ed8"/><rect x="11" y="21" width="4.5" height="9" rx="1.2" fill="#fff"/><rect x="17.75" y="15" width="4.5" height="15" rx="1.2" fill="#fff"/><rect x="24.5" y="10" width="4.5" height="20" rx="1.2" fill="#fff"/></svg>';
+  const MODS = [['sl', ICON_SL, 'Số liệu'], ['mwg', ICON_MWG, 'MWG'], ['imei', ICON_IMEI, 'Chấm IMEI']];
   const S = {
-    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: ls.get('app_mod') === 'imei' ? 'imei' : 'mwg', mwgTab: 'thi-phan',
+    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: ['sl', 'mwg', 'imei'].includes(ls.get('app_mod')) ? ls.get('app_mod') : 'sl', mwgTab: 'thi-phan',
     tab: 'overview', f: { from: monthStart(), to: monthEnd(), sale: '', st: '', q: '' },
     all: [], users: [], showN: 200, sel: new Set(), imp: null,
   };
@@ -321,6 +322,7 @@
   }
   function enter() { S.dlShown = false; S.tasks = []; shell(); load(); checkSchema(); deadlineAlert(); }
   function load() {
+    if (S.mod === 'sl') return renderSL();
     if (S.mod === 'mwg') return renderMWG();
     return S.user.role === 'admin' ? loadAdmin() : loadSale();
   }
@@ -379,6 +381,83 @@
       ${secs.length ? secs.map(tpTable).join('') : `<div class="card"><div class="empty">Ngày này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>`}
       ${admin && d.note ? `<p class="muted small">${esc(d.note)}</p>` : ''}`;
     $('#tpd').onchange = e => { S.tpDay = e.target.value; thiPhan(); };
+  }
+
+  /* ---- Số liệu bán hàng & tiến độ target: đọc so-lieu/<YYYY-MM>.json (Claude cập nhật từ file anh gửi)
+     { month, updated:'YYYY-MM-DD', note, sales:[{name,target}], pgs:[{name,shop,sale,target,d:{'YYYY-MM-DD':n}}] }
+     Admin thấy hết; sale chỉ thấy dòng của mình + PG thuộc mình (khớp theo họ tên / tên đăng nhập). ---- */
+  const slLive = () => S.mod === 'sl' && !!$('#slb');
+  const slGet = async f => { const r = await fetch(`so-lieu/${f}?v=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error('Chưa có số liệu bán hàng.'); return r.json(); };
+  const slPct = (a, t) => t ? Math.round(a / t * 100) : 0;
+  const slNum = n => (Math.round(n * 10) / 10).toLocaleString('vi-VN');
+  function slBar(a, t, exp) {
+    const p = t ? a / t : 0, cls = !t ? '' : p >= exp ? 'ok' : p >= exp * 0.85 ? 'warn' : 'bad';
+    return `<div class="tgbar ${cls}"><div class="prog tg"><i style="width:${Math.min(100, p * 100).toFixed(1)}%"></i>${t ? `<em style="left:${(exp * 100).toFixed(1)}%" title="Tiến độ chuẩn"></em>` : ''}</div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
+  }
+  async function renderSL() {
+    $('#main').innerHTML = '<div id="slb"><div class="boot">Đang tải…</div></div>';
+    let idx, M;
+    try {
+      idx = await slGet('index.json');
+      const months = (idx.months || []).slice().sort().reverse();
+      if (!months.length) throw new Error('Chưa có số liệu bán hàng.');
+      if (!months.includes(S.slMonth)) S.slMonth = months[0];
+      M = await slGet(`${S.slMonth}.json`);
+    } catch (e) {
+      if (slLive()) $('#slb').innerHTML = `<div class="card"><div class="empty">📊 ${esc(e.message)}${S.user.role === 'admin' ? '<br><span class="small">Anh gửi file bán hàng + target vào chat để Claude cập nhật.</span>' : ''}<br><br><button class="btn" id="slr">Tải lại</button></div></div>`;
+      if ($('#slr')) $('#slr').onclick = renderSL;
+      return;
+    }
+    if (!slLive()) return;
+    const admin = S.user.role === 'admin', months = idx.months.slice().sort().reverse();
+    const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean), mine = n => me.includes(norm(n));
+    const [y, mo] = M.month.split('-').map(Number), nDays = new Date(y, mo, 0).getDate();
+    const upd = M.updated || `${M.month}-01`, el = upd.slice(0, 7) === M.month ? +upd.slice(8, 10) : nDays;
+    const exp = el / nDays, left = nDays - el;
+    const days = []; for (let i = 1; i <= el; i++) days.push(`${M.month}-${pad(i)}`);
+    // PG
+    let pgs = (M.pgs || []).map(g => { const sold = Object.values(g.d || {}).reduce((a, b) => a + (+b || 0), 0); return Object.assign({}, g, { sold, last: +(g.d || {})[upd] || 0 }); });
+    // Sale: target lấy theo bảng sales, thiếu thì cộng target PG
+    const saleNames = [...new Set([...(M.sales || []).map(x => x.name), ...pgs.map(g => g.sale)].filter(Boolean))];
+    let sales = saleNames.map(n => {
+      const my = pgs.filter(g => norm(g.sale) === norm(n)), st = (M.sales || []).find(x => norm(x.name) === norm(n));
+      return { name: n, target: st && st.target != null ? +st.target : my.reduce((a, g) => a + (+g.target || 0), 0), sold: my.reduce((a, g) => a + g.sold, 0), last: my.reduce((a, g) => a + g.last, 0), n: my.length };
+    });
+    if (!admin) { sales = sales.filter(x => mine(x.name)); pgs = pgs.filter(g => mine(g.sale)); }
+    if (admin && S.slSale && !sales.some(x => x.name === S.slSale)) S.slSale = '';
+    const pgShown = (admin && S.slSale ? pgs.filter(g => norm(g.sale) === norm(S.slSale)) : pgs).slice().sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.sold - a.sold);
+    const tot = admin && S.slSale ? sales.filter(x => x.name === S.slSale) : sales;
+    const T = { target: tot.reduce((a, x) => a + x.target, 0), sold: tot.reduce((a, x) => a + x.sold, 0), last: tot.reduce((a, x) => a + x.last, 0) };
+    const need = (x) => x.target > x.sold ? (left ? slNum((x.target - x.sold) / left) : `${x.target - x.sold}`) : '✔';
+    const row = x => `<td style="min-width:130px">${slBar(x.sold, x.target, exp)}</td><td class="num"><b>${x.sold}</b>/${x.target || '—'}</td><td class="num">${x.last}</td><td class="num">${x.target ? need(x) : ''}</td>`;
+    const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th><th class="num">Ngày ${fmtDate(upd).slice(0, 5)}</th><th class="num">Cần/ngày</th>`;
+    $('#slb').innerHTML = `<div class="card"><div class="row" style="align-items:end">
+        <div><label class="f" for="slm">📊 Bán hàng & tiến độ target</label><select id="slm">${months.map(m => `<option value="${m}" ${m === S.slMonth ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></div>
+        ${admin && sales.length > 1 ? `<div><label class="f" for="sls">Sale</label><select id="sls"><option value="">Cả team (${sales.length} sale)</option>${sales.map(x => `<option value="${esc(x.name)}" ${S.slSale === x.name ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}
+      </div>
+      <p class="muted small" style="margin:8px 0 0">Số liệu đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.</p></div>
+      ${!sales.length && !pgs.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>` : `
+      <div class="stats">
+        <div class="stat"><b>${T.target || '—'}</b><span>Target tháng</span></div>
+        <div class="stat done"><b>${T.sold}</b><span>Đã bán · ${T.target ? slPct(T.sold, T.target) + '%' : ''}</span></div>
+        <div class="stat today"><b>${T.last}</b><span>Bán ngày ${fmtDate(upd).slice(0, 5)}</span></div>
+        <div class="stat ${T.target && T.sold / T.target < exp ? 'late' : 'next'}"><b>${T.target ? need(T) : '—'}</b><span>Cần bán mỗi ngày còn lại</span></div>
+      </div>
+      <div class="card" style="margin-top:12px">${slBar(T.sold, T.target, exp)}</div>
+      ${sales.length ? `<div class="card"><h3>Tiến độ theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th>${head}<th class="num">PG</th></tr></thead><tbody>
+        ${sales.slice().sort((a, b) => slPct(b.sold, b.target) - slPct(a.sold, a.target)).map(x => `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b></td>${row(x)}<td class="num">${x.n}</td></tr>`).join('')}
+      </tbody></table></div></div>` : ''}
+      ${pgShown.length ? `<div class="card"><h3>Tiến độ theo PG${admin && S.slSale ? ` · ${esc(S.slSale)}` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>PG</th>${head}<th>Shop</th>${admin && !S.slSale ? '<th>Sale</th>' : ''}</tr></thead><tbody>
+        ${pgShown.map(g => `<tr><td><b>${esc(g.name)}</b></td>${row(g)}<td class="small">${esc(g.shop || '')}</td>${admin && !S.slSale ? `<td class="small">${esc(g.sale || '')}</td>` : ''}</tr>`).join('')}
+      </tbody></table></div></div>
+      <div class="card"><h3>Bán theo ngày</h3><div class="tbl-wrap"><table class="sl-days"><thead><tr><th>PG</th>${days.map(d => `<th class="num">${+d.slice(8)}</th>`).join('')}<th class="num">Tổng</th></tr></thead><tbody>
+        ${pgShown.map(g => `<tr><td>${esc(g.name)}</td>${days.map(d => { const v = +(g.d || {})[d] || 0; return `<td class="num${v ? '' : ' muted'}">${v || '·'}</td>`; }).join('')}<td class="num"><b>${g.sold}</b></td></tr>`).join('')}
+        <tr class="sl-tot"><td><b>Tổng</b></td>${days.map(d => `<td class="num"><b>${pgShown.reduce((a, g) => a + (+(g.d || {})[d] || 0), 0)}</b></td>`).join('')}<td class="num"><b>${pgShown.reduce((a, g) => a + g.sold, 0)}</b></td></tr>
+      </tbody></table></div></div>` : ''}`}
+      ${admin && M.note ? `<p class="muted small">${esc(M.note)}</p>` : ''}`;
+    $('#slm').onchange = e => { S.slMonth = e.target.value; renderSL(); };
+    if ($('#sls')) $('#sls').onchange = e => { S.slSale = e.target.value; renderSL(); };
+    if (admin) $$('#slb tr[data-sale]').forEach(r => r.onclick = () => { S.slSale = S.slSale === r.dataset.sale ? '' : r.dataset.sale; renderSL(); });
   }
 
   /* Bảng dữ liệu chung: headers + rows (mảng ô), có ô tìm kiếm */
