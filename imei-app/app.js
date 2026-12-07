@@ -93,9 +93,11 @@
   const ICON_MWG = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#FFD400"/><text x="20" y="24.5" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="12.5" fill="#111">MWG</text></svg>';
   const ICON_IMEI = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#0a7d55"/><rect x="14" y="9" width="12" height="22" rx="2.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M16.6 20.2l2.4 2.4 4.4-4.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const ICON_SL = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#1d4ed8"/><rect x="11" y="21" width="4.5" height="9" rx="1.2" fill="#fff"/><rect x="17.75" y="15" width="4.5" height="15" rx="1.2" fill="#fff"/><rect x="24.5" y="10" width="4.5" height="20" rx="1.2" fill="#fff"/></svg>';
-  const MODS = [['sl', ICON_SL, 'Số liệu'], ['mwg', ICON_MWG, 'MWG'], ['imei', ICON_IMEI, 'Chấm IMEI']];
+  // Tab đang tạm ẩn (đưa lại: xoá tên khỏi danh sách hidden)
+  const HIDDEN_MODS = ['mwg'];
+  const MODS = [['sl', ICON_SL, 'Số liệu'], ['mwg', ICON_MWG, 'MWG'], ['imei', ICON_IMEI, 'Chấm IMEI']].filter(([k]) => !HIDDEN_MODS.includes(k));
   const S = {
-    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: ['sl', 'mwg', 'imei'].includes(ls.get('app_mod')) ? ls.get('app_mod') : 'sl', mwgTab: 'thi-phan',
+    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: MODS.some(([k]) => k === ls.get('app_mod')) ? ls.get('app_mod') : 'sl', mwgTab: 'thi-phan',
     tab: 'overview', f: { from: monthStart(), to: monthEnd(), sale: '', st: '', q: '' },
     all: [], users: [], showN: 200, sel: new Set(), imp: null,
   };
