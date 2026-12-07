@@ -6,17 +6,20 @@
   {
    "name": "Nguyễn Thế Anh",
    "area": "Lạng Sơn",
-   "target": 591
+   "target": 591,
+   "username": "theanh.nguyen2"
   },
   {
    "name": "Nguyễn Thạc Tùng",
    "area": "Bắc Ninh",
-   "target": 462
+   "target": 462,
+   "username": "thactung.nguyen"
   },
   {
    "name": "Trần Thị Linh",
    "area": "Bắc Ninh",
-   "target": 536
+   "target": 536,
+   "username": "linh.tran"
   }
  ],
  "shops": [
@@ -28,7 +31,8 @@
    "store": "30887",
    "pg": 2,
    "target": 63,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -38,7 +42,8 @@
    "store": "13246",
    "pg": 1,
    "target": 41,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -48,7 +53,8 @@
    "store": "14333",
    "pg": 1,
    "target": 39,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -58,7 +64,8 @@
    "store": "14028",
    "pg": 1,
    "target": 35,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -68,7 +75,8 @@
    "store": "18722",
    "pg": 1,
    "target": 34,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -78,7 +86,8 @@
    "store": "16956",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -88,7 +97,8 @@
    "store": "14066",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -98,7 +108,8 @@
    "store": "10494",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -108,7 +119,8 @@
    "store": "17860",
    "pg": 0,
    "target": 3,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -118,7 +130,8 @@
    "store": "29926",
    "pg": 0,
    "target": 3,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -128,7 +141,8 @@
    "store": "30824",
    "pg": 0,
    "target": 1,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -138,7 +152,8 @@
    "store": "17256",
    "pg": 1,
    "target": 39,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -148,7 +163,8 @@
    "store": "18507",
    "pg": 1,
    "target": 25,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -158,7 +174,8 @@
    "store": "24694",
    "pg": 1,
    "target": 25,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -168,7 +185,8 @@
    "store": "31663",
    "pg": 1,
    "target": 21,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -178,7 +196,8 @@
    "store": "21771",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -188,7 +207,8 @@
    "store": "24301",
    "pg": 0,
    "target": 13,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -198,7 +218,8 @@
    "store": "20747",
    "pg": 0,
    "target": 7,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -208,7 +229,8 @@
    "store": "21501",
    "pg": 0,
    "target": 6,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -218,7 +240,8 @@
    "store": "20592",
    "pg": 0,
    "target": 5,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -228,7 +251,8 @@
    "store": "24695",
    "pg": 0,
    "target": 5,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -238,7 +262,8 @@
    "store": "12077",
    "pg": 0,
    "target": 3,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -248,7 +273,8 @@
    "store": "24134",
    "pg": 0,
    "target": 3,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -258,7 +284,8 @@
    "store": "28900",
    "pg": 0,
    "target": 2,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -268,7 +295,8 @@
    "store": "29197",
    "pg": 0,
    "target": 1,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -278,7 +306,8 @@
    "store": "353",
    "pg": 1,
    "target": 60,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -288,7 +317,8 @@
    "store": "23724",
    "pg": 1,
    "target": 29,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -298,7 +328,8 @@
    "store": "20673",
    "pg": 1,
    "target": 21,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -308,7 +339,8 @@
    "store": "23631",
    "pg": 0,
    "target": 1,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -318,7 +350,8 @@
    "store": "2217",
    "pg": 0,
    "target": 1,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thế Anh",
@@ -328,7 +361,8 @@
    "store": "32480",
    "pg": 2,
    "target": 25,
-   "d": {}
+   "d": {},
+   "u": "theanh.nguyen2"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -338,7 +372,8 @@
    "store": "697",
    "pg": 2,
    "target": 50,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -348,7 +383,8 @@
    "store": "10680",
    "pg": 2,
    "target": 33,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -358,7 +394,8 @@
    "store": "14142",
    "pg": 2,
    "target": 25,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -368,7 +405,8 @@
    "store": "25027",
    "pg": 1,
    "target": 22,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -378,7 +416,8 @@
    "store": "7175",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -388,7 +427,8 @@
    "store": "30470",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -398,7 +438,8 @@
    "store": "11365",
    "pg": 0,
    "target": 4,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -408,7 +449,8 @@
    "store": "29206",
    "pg": 0,
    "target": 4,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -418,7 +460,8 @@
    "store": "30001",
    "pg": 0,
    "target": 2,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -428,7 +471,8 @@
    "store": "30100",
    "pg": 0,
    "target": 1,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -438,7 +482,8 @@
    "store": "24423",
    "pg": 1,
    "target": 30,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -448,7 +493,8 @@
    "store": "24183",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -458,7 +504,8 @@
    "store": "20134",
    "pg": 0,
    "target": 11,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -468,7 +515,8 @@
    "store": "24184",
    "pg": 0,
    "target": 7,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -478,7 +526,8 @@
    "store": "12515",
    "pg": 0,
    "target": 5,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -488,7 +537,8 @@
    "store": "29137",
    "pg": 0,
    "target": 5,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -498,7 +548,8 @@
    "store": "22233",
    "pg": 0,
    "target": 3,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -508,7 +559,8 @@
    "store": "24268",
    "pg": 0,
    "target": 3,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -518,7 +570,8 @@
    "store": "21766",
    "pg": 0,
    "target": 2,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -528,7 +581,8 @@
    "store": "989",
    "pg": 1,
    "target": 71,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -538,7 +592,8 @@
    "store": "16300",
    "pg": 1,
    "target": 31,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -548,7 +603,8 @@
    "store": "339",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -558,7 +614,8 @@
    "store": "17716",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -568,7 +625,8 @@
    "store": "11366",
    "pg": 1,
    "target": 28,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Nguyễn Thạc Tùng",
@@ -578,7 +636,8 @@
    "store": "32867",
    "pg": 2,
    "target": 25,
-   "d": {}
+   "d": {},
+   "u": "thactung.nguyen"
   },
   {
    "sale": "Trần Thị Linh",
@@ -588,7 +647,8 @@
    "store": "12424",
    "pg": 2,
    "target": 63,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -598,7 +658,8 @@
    "store": "696",
    "pg": 2,
    "target": 63,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -608,7 +669,8 @@
    "store": "29315",
    "pg": 2,
    "target": 62,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -618,7 +680,8 @@
    "store": "11580",
    "pg": 2,
    "target": 49,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -628,7 +691,8 @@
    "store": "10545",
    "pg": 1,
    "target": 35,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -638,7 +702,8 @@
    "store": "15811",
    "pg": 1,
    "target": 34,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -648,7 +713,8 @@
    "store": "30303",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -658,7 +724,8 @@
    "store": "12808",
    "pg": 1,
    "target": 21,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -668,7 +735,8 @@
    "store": "18643",
    "pg": 0,
    "target": 11,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -678,7 +746,8 @@
    "store": "13152",
    "pg": 0,
    "target": 10,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -688,7 +757,8 @@
    "store": "21778",
    "pg": 0,
    "target": 5,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -698,7 +768,8 @@
    "store": "18111",
    "pg": 0,
    "target": 5,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -708,7 +779,8 @@
    "store": "36304",
    "pg": 0,
    "target": 2,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -718,7 +790,8 @@
    "store": "29054",
    "pg": 0,
    "target": 1,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -728,7 +801,8 @@
    "store": "7559",
    "pg": 2,
    "target": 25,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -738,7 +812,8 @@
    "store": "338",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -748,7 +823,8 @@
    "store": "24625",
    "pg": 1,
    "target": 57,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -758,7 +834,8 @@
    "store": "22449",
    "pg": 1,
    "target": 20,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   },
   {
    "sale": "Trần Thị Linh",
@@ -768,7 +845,8 @@
    "store": "29747",
    "pg": 1,
    "target": 33,
-   "d": {}
+   "d": {},
+   "u": "linh.tran"
   }
  ]
 }

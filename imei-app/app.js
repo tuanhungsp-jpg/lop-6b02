@@ -412,7 +412,8 @@
     }
     if (!slLive()) return;
     const admin = S.user.role === 'admin', months = idx.months.slice().sort().reverse();
-    const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean), mine = n => me.includes(norm(n));
+    // Khớp sale theo tên đăng nhập (giống Chấm IMEI); file cũ chưa có tên đăng nhập thì khớp theo họ tên
+    const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean), mine = (n, u) => u ? u === S.user.username : me.includes(norm(n));
     const [y, mo] = M.month.split('-').map(Number), nDays = new Date(y, mo, 0).getDate();
     const upd = M.updated, has = !!upd;
     const el = !has ? 0 : upd.slice(0, 7) === M.month ? +upd.slice(8, 10) : nDays, exp = el / nDays, left = nDays - el;
@@ -420,8 +421,8 @@
     let shops = (M.shops || []).map(g => { const sold = Object.values(g.d || {}).reduce((a, b) => a + (+b || 0), 0); return Object.assign({}, g, { sold, last: has ? +(g.d || {})[upd] || 0 : 0 }); });
     const agg = (list, extra) => Object.assign({ target: list.reduce((a, g) => a + (+g.target || 0), 0), sold: list.reduce((a, g) => a + g.sold, 0), last: list.reduce((a, g) => a + g.last, 0),
       nShop: list.filter(g => g.target).length, pg: list.reduce((a, g) => a + (+g.pg || 0), 0) }, extra);
-    let sales = (M.sales || []).map(x => agg(shops.filter(g => norm(g.sale) === norm(x.name)), { name: x.name, area: x.area }));
-    if (!admin) { sales = sales.filter(x => mine(x.name)); shops = shops.filter(g => mine(g.sale)); }
+    let sales = (M.sales || []).map(x => agg(shops.filter(g => x.username ? g.u === x.username : norm(g.sale) === norm(x.name)), { name: x.name, area: x.area, username: x.username }));
+    if (!admin) { sales = sales.filter(x => mine(x.name, x.username)); shops = shops.filter(g => mine(g.sale, g.u)); }
     const F = S.slF || (S.slF = { sale: '', ch: '', pg: false });
     if (F.sale && !sales.some(x => x.name === F.sale)) F.sale = '';
     const scope = shops.filter(g => (!F.sale || g.sale === F.sale));
@@ -439,7 +440,7 @@
       </div>
       <p class="muted small" style="margin:8px 0 0">${has ? `Số bán đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.`
         : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Anh gửi file bán hàng vào chat để Claude cập nhật.' : ''}`}</p></div>
-      ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng target (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>` : `
+      ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tài khoản đang đăng nhập: <b>${esc(S.user.username)}</b> — chưa có trong bảng target.</span></div></div>` : `
       <div class="stats">
         <div class="stat"><b>${T.target}</b><span>Target máy · ${T.nShop} shop · ${T.pg} PG</span></div>
         <div class="stat done"><b>${T.sold}</b><span>Đã bán · ${slPct(T.sold, T.target)}%</span></div>
@@ -448,7 +449,7 @@
       </div>
       <div class="card" style="margin-top:12px">${slBar(T.sold, T.target, exp, has)}</div>
       ${sales.length > 1 && !F.sale ? `<div class="card"><h3>Tiến độ theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th>${head}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
-        ${sales.slice().sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target).map(x => `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b>${x.area ? `<div class="muted small">${esc(x.area)}</div>` : ''}</td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`).join('')}
+        ${sales.slice().sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target).map(x => `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b><div class="muted small">${[x.username, x.area].filter(Boolean).map(esc).join(' · ')}</div></td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`).join('')}
         <tr class="sl-tot"><td><b>Cả team</b></td>${cols(T)}<td class="num">${T.nShop}</td><td class="num">${T.pg}</td></tr>
       </tbody></table></div>${admin ? '<p class="muted small" style="margin-bottom:0">Bấm vào tên sale để xem shop của sale đó.</p>' : ''}</div>` : ''}
       <div class="card"><h3>Theo kênh${F.sale ? ` · ${esc(F.sale)}` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>Kênh</th>${head}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
