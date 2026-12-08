@@ -246,3 +246,4 @@ tr.sl-tot td { background: var(--brand-soft); }
   .mod > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mod .mi, .mod .mi svg { width: 26px; height: 26px; }
 }
+.sl-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }

@@ -400,6 +400,69 @@
     const p = t ? a / t : 0, cls = !t || !has ? '' : p >= exp ? 'ok' : p >= exp * 0.85 ? 'warn' : 'bad';
     return `<div class="tgbar ${cls}"><div class="prog tg"><i style="width:${Math.min(100, p * 100).toFixed(1)}%"></i>${t && has ? `<em style="left:${(exp * 100).toFixed(1)}%" title="Tiến độ chuẩn"></em>` : ''}</div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
   }
+  /* Số bán đọc thẳng từ file S.O trên Google Sheet (M.sheet = id file, chia sẻ "Bất kỳ ai có đường liên kết").
+     Bấm "Cập nhật số" hoặc mở tab là web tự tải lại; bản tải gần nhất lưu trên máy để mở nhanh. */
+  const SL_CHMAP = { 'TGDĐ': 'TGDĐ', 'TGDD': 'TGDĐ', 'ĐMX': 'ĐMX', 'DMX': 'ĐMX', 'VIETTEL': 'Viettel', 'FPT': 'FPT', 'CELLPHONES': 'CellphoneS' };
+  const slCacheGet = m => { try { return JSON.parse(ls.get('sl_live_' + m) || 'null'); } catch (e) { return null; } };
+  function slIso(v, month) {
+    const s = String(v == null ? '' : v).trim(); let m;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+    if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/))) {   // d/m/y hoặc m/d/y: chọn cách đọc rơi vào đúng tháng
+      const a = `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`, b = `${m[3]}-${pad(+m[1])}-${pad(+m[2])}`;
+      return a.slice(0, 7) === month || b.slice(0, 7) !== month ? a : b;
+    }
+    if (/^\d{5}(\.\d+)?$/.test(s)) return parseDate(+s);
+    return null;
+  }
+  async function slFetchSheet(M) {
+    if (!window.XLSX) throw new Error('Thư viện Excel chưa tải xong, thử lại sau giây lát');
+    const id = M.sheet, tries = [`https://docs.google.com/spreadsheets/d/${id}/export?format=csv`, `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=1`];
+    let text = null, err = '';
+    for (const u of tries) {
+      try {
+        const r = await fetch(u, { redirect: 'follow', cache: 'no-store' }), t = await r.text();
+        if (!r.ok) { err = `Google trả lỗi ${r.status}`; continue; }
+        if (/^\s*<!doctype html|<html/i.test(t)) { err = 'File Google Sheet chưa chia sẻ công khai'; continue; }
+        text = t; break;
+      } catch (e) { err = 'Không tải được file Google Sheet (mất mạng hoặc file chưa chia sẻ)'; }
+    }
+    if (text == null) throw new Error(err);
+    const wb = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
+    const A = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+    const hi = A.findIndex(r => r.some(c => norm(c) === 'storeid') && r.some(c => norm(c) === 'sellout'));
+    if (hi < 0) throw new Error('Không thấy cột Store ID / Sellout trong file');
+    const H = A[hi].map(norm), ix = k => H.indexOf(k);
+    const c = { d: ix('date'), id: ix('storeid'), st: ix('store'), pg: ix('pg'), s: ix('sales'), ch: ix('channel'), so: ix('sellout') };
+    const rows = [];
+    for (const r of A.slice(hi + 1)) {
+      const d = slIso(r[c.d], M.month), sid = String(parseInt(r[c.id], 10));
+      if (!d || d.slice(0, 7) !== M.month || sid === 'NaN') continue;
+      rows.push([d, sid, r[c.st] || '', r[c.pg] || '', r[c.s] || '', r[c.ch] || '', +String(r[c.so]).replace(',', '.') || 0]);
+    }
+    if (!rows.length) throw new Error(`File không có dòng bán nào của tháng ${M.month.slice(5)}/${M.month.slice(0, 4)}`);
+    const v = { at: new Date().toISOString(), rows };
+    ls.set('sl_live_' + M.month, JSON.stringify(v));
+    return v;
+  }
+  // Ghép số bán (từng dòng) vào danh sách shop theo Store ID; shop chưa có trong bảng target → thêm, target 0
+  function slApply(M, rows) {
+    const shops = (M.shops || []).map(g => Object.assign({}, g, { d: {}, pgn: [] })), by = new Map(shops.map(g => [String(g.store), g]));
+    const saleOf = n => (M.sales || []).find(x => norm(x.name) === norm(n));
+    const cap = t => t.toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase());
+    for (const [d, sid, st, pg, sl, ch, so] of rows) {
+      let g = by.get(sid);
+      if (!g) {
+        const p = String(st).split(' - '), x = saleOf(sl) || {};
+        g = { sale: x.name || cap(String(sl)), u: x.username, ch: SL_CHMAP[String(ch).toUpperCase()] || ch, name: p.length > 1 ? p[p.length - 1].trim() : st,
+              code: p.length > 2 ? p[1].trim() : '', store: sid, pg: 0, target: 0, d: {}, pgn: [], extra: true };
+        shops.push(g); by.set(sid, g);
+      }
+      g.d[d] = (g.d[d] || 0) + so;
+      for (const n of String(pg).split(',')) { const t = n.trim(); if (t && !/^none$/i.test(t) && !g.pgn.includes(cap(t))) g.pgn.push(cap(t)); }
+    }
+    shops.forEach(g => { if (g.extra) g.pg = g.pgn.length; });
+    return Object.assign({}, M, { shops, updated: rows.reduce((a, r) => r[0] > a ? r[0] : a, '') || M.updated });
+  }
   async function renderSL() {
     if (!$('#slb')) $('#main').innerHTML = '<div id="slb"><div class="boot">Đang tải…</div></div>';
     let idx, M;
@@ -415,15 +478,27 @@
       return;
     }
     if (!slLive()) return;
+    const M0 = M, live = M.sheet ? slCacheGet(M.month) : null;
+    if (live && live.rows && live.rows.length) M = slApply(M0, live.rows);
+    S.slAuto = S.slAuto || {};
+    if (M.sheet && !S.slAuto[M.month]) { S.slAuto[M.month] = 1; slFetchSheet(M0).then(() => { if (slLive()) renderSL(); }).catch(() => {}); }
     const admin = S.user.role === 'admin', months = idx.months.slice().sort().reverse();
     // Khớp sale theo tên đăng nhập (giống Chấm IMEI); file cũ chưa có tên đăng nhập thì khớp theo họ tên
     const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean), mine = (n, u) => u ? u === S.user.username : me.includes(norm(n));
     const [y, mo] = M.month.split('-').map(Number), nDays = new Date(y, mo, 0).getDate();
-    const upd = M.updated, has = !!upd;
+    // Tiến độ đến ngày: mặc định ngày mới nhất có số; chọn ngày cũ hơn để xem (vd số MWG 1 tuần mới đổ 1 lần)
+    const newest = M.updated, has = !!newest;
+    const dayOpts = []; if (has) for (let i = +newest.slice(8, 10); i >= 1; i--) dayOpts.push(`${M.month}-${pad(i)}`);
+    if (S.slDayFor !== M.month + '|' + newest || !dayOpts.includes(S.slDay)) { S.slDay = newest; S.slDayFor = M.month + '|' + newest; }
+    const upd = has ? S.slDay : null;
     const el = !has ? 0 : upd.slice(0, 7) === M.month ? +upd.slice(8, 10) : nDays, exp = el / nDays, left = nDays - el;
     const days = []; for (let i = 1; i <= el; i++) days.push(`${M.month}-${pad(i)}`);
-    let shops = (M.shops || []).map(g => { const sold = Object.values(g.d || {}).reduce((a, b) => a + (+b || 0), 0); return Object.assign({}, g, { sold, last: has ? +(g.d || {})[upd] || 0 : 0 }); });
+    let shops = (M.shops || []).map(g => {
+      const en = Object.entries(g.d || {}).filter(([k, v]) => has && k <= upd && +v);
+      return Object.assign({}, g, { sold: en.reduce((a, [, v]) => a + (+v || 0), 0), last: has ? +(g.d || {})[upd] || 0 : 0, lastDay: en.map(([k]) => k).sort().pop() || '' });
+    });
     const agg = (list, extra) => Object.assign({ target: list.reduce((a, g) => a + (+g.target || 0), 0), sold: list.reduce((a, g) => a + g.sold, 0), last: list.reduce((a, g) => a + g.last, 0),
+      lastDay: list.reduce((a, g) => g.lastDay > a ? g.lastDay : a, ''),
       nShop: list.filter(g => g.target).length, pg: list.reduce((a, g) => a + (+g.pg || 0), 0) }, extra);
     let sales = (M.sales || []).map(x => agg(shops.filter(g => x.username ? g.u === x.username : norm(g.sale) === norm(x.name)), { name: x.name, area: x.area, username: x.username }));
     if (!admin) { sales = sales.filter(x => mine(x.name, x.username)); shops = shops.filter(g => mine(g.sale, g.u)); }
@@ -438,11 +513,16 @@
     const dd = has ? fmtDate(upd).slice(0, 5) : '';
     const cols = x => `<td style="min-width:130px">${slBar(x.sold, x.target, exp, has)}</td><td class="num"><b>${x.sold}</b>/${x.target || '—'}</td>${has ? `<td class="num">${x.last}</td>` : ''}<td class="num">${x.target ? need(x) : ''}</td>`;
     const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th>${has ? `<th class="num">Ngày ${dd}</th>` : ''}<th class="num">Cần/ngày</th>`;
-    $('#slb').innerHTML = `<div class="card"><div class="row" style="align-items:end">
-        <div><label class="f" for="slm">📊 Bán hàng & tiến độ target</label><select id="slm">${months.map(m => `<option value="${m}" ${m === S.slMonth ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></div>
+    const at = live && live.at ? new Date(live.at) : null;
+    $('#slb').innerHTML = `<div class="card"><div class="sl-top"><h3 style="margin:0">📊 Bán hàng & tiến độ target</h3>
+        ${M.sheet ? `<button class="btn primary" id="slu">🔄 Cập nhật số</button>` : ''}</div>
+      <div class="row" style="align-items:end">
+        ${has ? `<div><label class="f" for="sld">Tiến độ đến ngày</label><select id="sld">${dayOpts.map(d => `<option value="${d}" ${d === upd ? 'selected' : ''}>${fmtDate(d)}${d === newest ? ' (mới nhất)' : ''}</option>`).join('')}</select></div>` : ''}
+        <div><label class="f" for="slm">Tháng</label><select id="slm">${months.map(m => `<option value="${m}" ${m === S.slMonth ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></div>
         ${admin && sales.length > 1 ? `<div><label class="f" for="sls">Sale</label><select id="sls"><option value="">Cả team (${sales.length} sale)</option>${sales.map(x => `<option value="${esc(x.name)}" ${F.sale === x.name ? 'selected' : ''}>${esc(x.name)}${x.area ? ' · ' + esc(x.area) : ''}</option>`).join('')}</select></div>` : ''}
       </div>
-      <p class="muted small" style="margin:8px 0 0">${has ? `Số bán đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.`
+      <p class="muted small" style="margin:8px 0 0">${has ? `Tiến độ đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.
+        ${upd !== newest ? `<br>Số mới nhất có đến ngày <b>${fmtDate(newest)}</b>.` : ''}${at ? `<br>Cập nhật từ Google Sheet lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${fmtDate(Api.ymd(at)).slice(0, 5)}.` : ''}`
         : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Anh gửi file bán hàng vào chat để Claude cập nhật.' : ''}`}</p></div>
       ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tài khoản đang đăng nhập: <b>${esc(S.user.username)}</b> — chưa có trong bảng target.</span></div></div>` : `
       <div class="stats">
@@ -456,9 +536,9 @@
         ${sales.slice().sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target).map(x => `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b><div class="muted small">${[x.username, x.area].filter(Boolean).map(esc).join(' · ')}</div></td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`).join('')}
         <tr class="sl-tot"><td><b>Cả team</b></td>${cols(T)}<td class="num">${T.nShop}</td><td class="num">${T.pg}</td></tr>
       </tbody></table></div>${admin ? '<p class="muted small" style="margin-bottom:0">Bấm vào tên sale để xem shop của sale đó.</p>' : ''}</div>` : ''}
-      <div class="card"><h3>Theo kênh${F.sale ? ` · ${esc(F.sale)}` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>Kênh</th>${head}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
-        ${chans.map(c => { const x = agg(scope.filter(g => g.ch === c)); return `<tr class="click" data-ch="${esc(c)}"><td><b>${esc(c)}</b></td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`; }).join('')}
-      </tbody></table></div></div>
+      <div class="card"><h3>Theo kênh${F.sale ? ` · ${esc(F.sale)}` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>Kênh</th>${head}${has ? '<th class="num">Số đến</th>' : ''}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
+        ${chans.map(c => { const x = agg(scope.filter(g => g.ch === c)); return `<tr class="click" data-ch="${esc(c)}"><td><b>${esc(c)}</b></td>${cols(x)}${has ? `<td class="num small${x.lastDay && x.lastDay < upd ? '" style="color:var(--warn)' : ''}">${x.lastDay ? fmtDate(x.lastDay).slice(0, 5) : '—'}</td>` : ''}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`; }).join('')}
+      </tbody></table></div>${has ? '<p class="muted small" style="margin-bottom:0">Số đến = ngày cuối có số bán của kênh (chữ cam: chưa có số đến ngày đang xem, vd MWG đổ số theo tuần).</p>' : ''}</div>
       <div class="card"><h3>Tiến độ theo Shop · PG</h3>
         <div class="row" style="align-items:center;margin-bottom:6px">
           <div><select id="slc" aria-label="Kênh"><option value="">Tất cả kênh</option>${chans.map(c => `<option ${F.ch === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
@@ -474,6 +554,12 @@
       </tbody></table></div></div>` : ''}`}
       ${M.note ? `<p class="muted small">${esc(M.note)}</p>` : ''}`;
     $('#slm').onchange = e => { S.slMonth = e.target.value; renderSL(); };
+    if ($('#sld')) $('#sld').onchange = e => { S.slDay = e.target.value; renderSL(); };
+    if ($('#slu')) $('#slu').onclick = async () => {
+      const b = $('#slu'); b.disabled = true; b.textContent = 'Đang cập nhật…';
+      try { const v = await slFetchSheet(M0); S.slDay = null; S.slDayFor = ''; toast(`Đã cập nhật ${v.rows.length} dòng bán hàng`); renderSL(); }
+      catch (e) { b.disabled = false; b.textContent = '🔄 Cập nhật số'; fail(e); }
+    };
     if ($('#sls')) $('#sls').onchange = e => { F.sale = e.target.value; renderSL(); };
     if ($('#slc')) $('#slc').onchange = e => { F.ch = e.target.value; renderSL(); };
     if ($('#slp')) $('#slp').onchange = e => { F.pg = e.target.checked; renderSL(); };
