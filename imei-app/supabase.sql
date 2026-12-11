@@ -80,7 +80,7 @@ end $$;
 create or replace function public._task_json(t public.imei_tasks) returns jsonb
 language sql immutable as $$
   select jsonb_build_object('id',t.id,'imei',t.imei,'sale',t.sale_username,'date',t.task_date,
-    'shop',t.shop,'channel',t.channel,'active_date',t.active_date,'model',t.model,'note',t.note,'done',t.done,'done_at',t.done_at,'done_by',t.done_by)
+    'shop',t.shop,'channel',t.channel,'active_date',t.active_date,'model',t.model,'note',t.note,'done',t.done,'done_at',t.done_at,'done_by',t.done_by,'created_at',t.created_at)
 $$;
 
 -- ---------- ĐĂNG NHẬP ----------
@@ -1061,6 +1061,20 @@ begin
 end $$;
 grant execute on function public.admin_set_task_date(text, bigint[], date) to anon;
 
+-- Quản lý giao lại IMEI cho sale khác (khi giao nhầm)
+create or replace function public.admin_set_task_sale(p_token text, p_ids bigint[], p_sale text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  perform _admin(p_token);
+  if not exists (select 1 from app_users where username = lower(p_sale) and role = 'sale' and active) then
+    raise exception 'Không tìm thấy tài khoản sale này'; end if;
+  update imei_tasks set sale_username = lower(p_sale) where id = any(p_ids) and sale_username <> lower(p_sale);
+  get diagnostics n = row_count;
+  return jsonb_build_object('updated', n);
+end $$;
+grant execute on function public.admin_set_task_sale(text, bigint[], text) to anon;
+
 -- IMEI nào trong danh sách đã có trên hệ thống (để xem trước khi nhập)
 create or replace function public.admin_existing_imeis(p_token text, p_imeis text[]) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -1141,5 +1155,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-05-a')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-11-a')
 on conflict (key) do update set value = excluded.value;

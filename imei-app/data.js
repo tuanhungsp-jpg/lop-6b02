@@ -51,6 +51,7 @@
     duplicateImeis: t => rpc('admin_duplicate_imeis', { p_token: t }),
     deleteTasks: (t, ids) => rpc('admin_delete_tasks', { p_token: t, p_ids: ids }),
     setTaskDate: (t, ids, date) => rpc('admin_set_task_date', { p_token: t, p_ids: ids, p_date: date }),
+    setTaskSale: (t, ids, sale) => rpc('admin_set_task_sale', { p_token: t, p_ids: ids, p_sale: sale }),
     users: t => rpc('admin_users', { p_token: t }),
     saveUser: (t, u) => rpc('admin_save_user', { p_token: t, p_username: u.username, p_full_name: u.full_name,
       p_password: u.password || null, p_role: u.role, p_active: u.active }),
@@ -104,7 +105,7 @@
       const imei = '86' + String(1000000000000 + k * 7919).slice(-13);
       const done = off < 0 && i > 0;
       db.tasks.push({ id: db.seq++, imei, sale, date: addDays(t, off), shop, model: models[k % 4], note: '',
-        done, done_at: done ? new Date().toISOString() : null, done_by: done ? sale : null });
+        done, done_at: done ? new Date().toISOString() : null, done_by: done ? sale : null, created_at: new Date().toISOString() });
     }
     return db;
   }
@@ -190,7 +191,7 @@
       for (const r of rows.slice().sort((a, b) => a.date.localeCompare(b.date))) {
         if (have.has(r.imei)) { if (!d.tasks.some(x => x.imei === r.imei && x.batch === batch)) existed.add(r.imei); continue; }
         have.add(r.imei);
-        d.tasks.push({ id: d.seq++, imei: r.imei, date: r.date, done: false, done_at: null, done_by: null, batch,
+        d.tasks.push({ id: d.seq++, imei: r.imei, date: r.date, done: false, done_at: null, done_by: null, batch, created_at: new Date().toISOString(),
           sale: r.sale.toLowerCase(), shop: r.shop || null, model: r.model || null, note: r.note || null, channel: r.channel || null, active_date: r.active_date || null });
         inserted++;
       }
@@ -205,6 +206,13 @@
         x.date = date; updated++;
       }
       save(); return delay({ updated, skipped, over });
+    },
+    async setTaskSale(t, ids, sale) {
+      admin(t); const d = load(), s = new Set(ids), un = String(sale || '').toLowerCase();
+      if (!d.users.some(u => u.username === un && u.role === 'sale' && u.active)) throw new Error('Không tìm thấy tài khoản sale này');
+      let updated = 0;
+      for (const x of d.tasks) if (s.has(x.id) && x.sale !== un) { x.sale = un; updated++; }
+      save(); return delay({ updated });
     },
     async deleteTasks(t, ids) {
       admin(t); const d = load(), set = new Set(ids), before = d.tasks.length;
@@ -273,7 +281,7 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-05-a'; },
+    async schemaVersion() { return '2026-12-11-a'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();
@@ -363,6 +371,7 @@
     duplicateImeis: () => call('duplicateImeis'),
     deleteTasks: ids => call('deleteTasks', ids),
     setTaskDate: (ids, date) => call('setTaskDate', ids, date),
+    setTaskSale: (ids, sale) => call('setTaskSale', ids, sale),
     users: () => call('users'),
     saveUser: u => call('saveUser', u),
     zaloCode: () => call('zaloCode'),
