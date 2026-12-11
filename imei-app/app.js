@@ -31,10 +31,11 @@
   const MAXCH = +cfg.maxPerChannel || 4;
   const chKey = t => String(t.channel || t.shop || '').trim().toLowerCase();
   const chLabel = t => t.channel || t.shop || '(chưa ghi kênh)';
+  // Bỏ qua nhóm đã chấm xong hết (không cần rời ngày nữa)
   function overloads(list) {
     const m = new Map();
     for (const t of list) { const k = t.sale + '|' + chKey(t) + '|' + t.date; if (!m.has(k)) m.set(k, []); m.get(k).push(t); }
-    return [...m.values()].filter(r => r.length > MAXCH).map(rows => ({ sale: rows[0].sale, ck: chKey(rows[0]), ch: chLabel(rows[0]), date: rows[0].date, rows }))
+    return [...m.values()].filter(r => r.length > MAXCH && r.some(t => !t.done)).map(rows => ({ sale: rows[0].sale, ck: chKey(rows[0]), ch: chLabel(rows[0]), date: rows[0].date, rows }))
       .sort((a, b) => a.date.localeCompare(b.date) || a.sale.localeCompare(b.sale) || a.ck.localeCompare(b.ck));
   }
   const overLine = g => `👤 <b>${esc(userName(g.sale))}</b> · ${esc(g.ch)} · ${fmtDate(g.date)}: <b>${g.rows.length} máy</b> <span style="color:var(--danger)">(dư ${g.rows.length - MAXCH})</span>`;
