@@ -281,7 +281,7 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-11-a'; },
+    async schemaVersion() { return '2026-12-12-a'; },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();

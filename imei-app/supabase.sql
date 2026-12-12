@@ -424,13 +424,37 @@ begin
   return txt || E'\n\n👉 Vào chấm và tích "đã chấm"' || coalesce(': ' || url, '');
 end $$;
 
+-- Nhắc quản lý tải file check báo hệ thống: cứ N ngày 1 lần (mặc định 3, tính từ 12/12/2026)
+insert into public.app_settings(key, value) values ('upload_remind_start', '2026-12-12'), ('upload_remind_every', '3')
+on conflict (key) do nothing;
+create or replace function public._upload_remind() returns text
+language plpgsql stable security definer set search_path = public as $$
+declare d date := _vn_today(); s date; e int; url text;
+begin
+  s := coalesce((select value::date from app_settings where key = 'upload_remind_start'), date '2026-12-12');
+  e := greatest(coalesce((select value::int from app_settings where key = 'upload_remind_every'), 3), 1);
+  if d < s or (d - s) % e <> 0 then return null; end if;
+  select value into url from app_settings where key = 'app_url';
+  return '📎 NHẮC VIỆC – ' || to_char(d, 'DD/MM/YYYY') || E'\n'
+      || 'Hôm nay tải file CHECK BÁO HỆ THỐNG lên 1 lần (' || e || ' ngày/lần).'
+      || coalesce(E'\n👉 ' || url, '');
+end $$;
+
 -- Chạy hằng ngày lúc 9h (lịch đặt trong zalo-setup.sql)
 create or replace function public.zalo_send_reminders() returns int
 language plpgsql security definer set search_path = public as $$
-declare u record; msg text; n int := 0; g text := _group_chat();
+declare u record; msg text; n int := 0; g text := _group_chat(); up text := _upload_remind(); sent_up boolean := false;
 begin
+  -- Nhắc tải file: gửi riêng cho quản lý đã liên kết Zalo
+  if up is not null then
+    for u in select * from app_users where active and role = 'admin' and zalo_chat_id is not null loop
+      perform _zalo_send(u.zalo_chat_id, up); sent_up := true;
+    end loop;
+  end if;
   if g is not null then
     msg := _zalo_group_digest(null);
+    -- Quản lý chưa liên kết Zalo riêng → đăng nhắc tải file lên nhóm
+    if up is not null and not sent_up then msg := coalesce(msg || E'\n\n', '') || up; end if;
     if msg is null then return 0; end if;
     perform _zalo_send_long(g, msg);
     return 1;
@@ -586,7 +610,7 @@ begin
   return jsonb_build_object('set', _group_chat() is not null, 'by', (select value from app_settings where key = 'zalo_group_by'));
 end $$;
 grant execute on function public.admin_zalo_group(text, text) to anon;
-revoke execute on function public._group_chat(), public._zalo_send_long(text, text), public._zalo_group_digest(text[]) from public, anon, authenticated;
+revoke execute on function public._group_chat(), public._zalo_send_long(text, text), public._zalo_group_digest(text[]), public._upload_remind() from public, anon, authenticated;
 
 -- Đăng ký địa chỉ webhook với Zalo (gọi 1 lần trong zalo-setup.sql)
 create or replace function public.zalo_set_webhook(p_url text) returns bigint
@@ -1155,5 +1179,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-11-a')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-12-a')
 on conflict (key) do update set value = excluded.value;
