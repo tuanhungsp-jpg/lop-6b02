@@ -463,8 +463,13 @@
       if (!x) { x = [r.date, r.store || '', r.sid || '', r.model || '', 0]; agg.set(k, x); (by[r.date.slice(0, 7)] = by[r.date.slice(0, 7)] || []).push(x); }
       x[4]++; n++;
     }
-    const months = Object.keys(by).sort();
-    for (const m of months) { await Api.slProject(m, by[m], fileName); if (S.slLive) S.slLive[m] = undefined; }
+    const from = dates[0], to = dates[dates.length - 1];
+    const months = [...new Set(dates.map(d => d.slice(0, 7)))].sort();
+    for (const m of months) {
+      let old = []; try { const x = await Api.slLive(m); old = (x && x.proj) || []; } catch (e) { /* chưa có */ }
+      await Api.slProject(m, old.filter(r => r[0] < from || r[0] > to).concat(by[m] || []), fileName);
+      if (S.slLive) S.slLive[m] = undefined;
+    }
     return { n, other, months };
   }
   const slModel = m => norm(String(m || '').replace(/oppo/ig, '').replace(/\d+\s*(gb)?\s*[+/]\s*\d+\s*(gb|tb)?/ig, ''));
@@ -575,14 +580,14 @@
     const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th>${has ? `<th class="num">Ngày ${dd}</th>` : ''}<th class="num">Cần/ngày</th>`;
     const at = live && live.at ? new Date(live.at) : null;
     $('#slb').innerHTML = `<div class="card"><div class="sl-top"><h3 style="margin:0">📊 Bán hàng & tiến độ target</h3>
-        ${admin ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="slpu">➖ Trừ dự án</button><button class="btn primary" id="slu">📤 Cập nhật số</button></div><input type="file" id="slfi" accept=".xlsx,.xls,.csv" class="hide"><input type="file" id="slpfi" accept=".xlsx,.xls,.csv" class="hide">` : ''}</div>
+        ${admin ? `<button class="btn primary" id="slu">📤 Cập nhật số</button><input type="file" id="slfi" accept=".xlsx,.xls,.csv" class="hide">` : ''}</div>
       <div class="row" style="align-items:end">
         ${has ? `<div><label class="f" for="sld">Tiến độ đến ngày</label><select id="sld">${dayOpts.map(d => `<option value="${d}" ${d === upd ? 'selected' : ''}>${fmtDate(d)}${d === newest ? ' (mới nhất)' : ''}</option>`).join('')}</select></div>` : ''}
         <div><label class="f" for="slm">Tháng</label><select id="slm">${months.map(m => `<option value="${m}" ${m === S.slMonth ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></div>
         ${admin && sales.length > 1 ? `<div><label class="f" for="sls">Sale</label><select id="sls"><option value="">Cả team (${sales.length} sale)</option>${sales.map(x => `<option value="${esc(x.name)}" ${F.sale === x.name ? 'selected' : ''}>${esc(x.name)}${x.area ? ' · ' + esc(x.area) : ''}</option>`).join('')}</select></div>` : ''}
       </div>
       <p class="muted small" style="margin:8px 0 0">${has ? `Tiến độ đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.
-        ${upd !== newest ? `<br>Số mới nhất có đến ngày <b>${fmtDate(newest)}</b>.` : ''}${at ? `<br>Cập nhật lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${fmtDate(Api.ymd(at)).slice(0, 5)}${live.name ? ` từ file <b>${esc(live.name)}</b>` : ''}.` : ''}${live && live.rows && live.rows.length ? (live.proj && live.proj.length ? `<br><label style="display:inline-flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" class="chk" id="slpj" ${S.slProj ? 'checked' : ''}> <b>Bỏ số dự án</b></label> (file đối chiếu ${live.proj_name ? `<b>${esc(live.proj_name)}</b> ` : ''}${live.proj_at ? fmtTime(live.proj_at) : ''})${proj ? ` — đã trừ <b>${proj.cut}</b> máy dự án${proj.miss.length ? ` · <span style="color:var(--warn)">${proj.miss.reduce((a, x) => a + x[1], 0)} máy chưa trừ được (không khớp shop hoặc shop không còn số bán): ${proj.miss.map(([s, c]) => `${esc(s)} (${c})`).join(', ')}</span>` : ''}` : ''}` : admin ? '<br>Chưa trừ số dự án — bấm <b>➖ Trừ dự án</b> và chọn file đối chiếu IMEI.' : '') : ''}`
+        ${upd !== newest ? `<br>Số mới nhất có đến ngày <b>${fmtDate(newest)}</b>.` : ''}${at ? `<br>Cập nhật lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${fmtDate(Api.ymd(at)).slice(0, 5)}${live.name ? ` từ file <b>${esc(live.name)}</b>` : ''}.` : ''}${live && live.rows && live.rows.length ? (live.proj && live.proj.length ? `<br><label style="display:inline-flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" class="chk" id="slpj" ${S.slProj ? 'checked' : ''}> <b>Bỏ số dự án</b></label> (theo file Đối chiếu báo cáo ${live.proj_name ? `<b>${esc(live.proj_name)}</b> ` : ''}${live.proj_at ? fmtTime(live.proj_at) : ''})${proj ? ` — đã trừ <b>${proj.cut}</b> máy dự án${proj.miss.length ? ` · <span style="color:var(--warn)">${proj.miss.reduce((a, x) => a + x[1], 0)} máy chưa trừ được (không khớp shop hoặc shop không còn số bán): ${proj.miss.map(([s, c]) => `${esc(s)} (${c})`).join(', ')}</span>` : ''}` : ''}` : admin ? '<br>Chưa trừ số dự án — tải file ở <b>Chấm IMEI → Đối chiếu báo cáo</b>, web tự trừ.' : '') : ''}`
         : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Bấm <b>📤 Cập nhật số</b> để tải file S.O lên.' : ''}`}</p></div>
       ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tài khoản đang đăng nhập: <b>${esc(S.user.username)}</b> — chưa có trong bảng target.</span></div></div>` : `
       <div class="stats">
@@ -616,20 +621,6 @@
     $('#slm').onchange = e => { S.slMonth = e.target.value; renderSL(); };
     if ($('#sld')) $('#sld').onchange = e => { S.slDay = e.target.value; renderSL(); };
     if ($('#slpj')) $('#slpj').onchange = e => { S.slProj = e.target.checked; ls.set('sl_proj', S.slProj ? '1' : '0'); renderSL(); };
-    if ($('#slpu')) {
-      const pf = $('#slpfi');
-      $('#slpu').onclick = () => pf.click();
-      pf.onchange = async () => {
-        const f = pf.files[0]; pf.value = ''; if (!f) return;
-        const b = $('#slpu'); b.disabled = true; b.textContent = 'Đang đọc…';
-        try {
-          if (!window.XLSX) throw new Error('Thư viện Excel chưa tải xong, thử lại sau giây lát');
-          const wb = await readFile(f), r = await slSaveProject(parseReport(wb.sheets[0].aoa), f.name);
-          toast(`Đã lưu ${r.n} máy dự án để trừ${r.other ? ` · ${r.other} IMEI không có trong Chấm IMEI (không trừ)` : ''}`, { ms: 7000 });
-          renderSL();
-        } catch (e) { b.disabled = false; b.textContent = '➖ Trừ dự án'; fail(e); }
-      };
-    }
     if ($('#slu')) {
       const fi = $('#slfi');
       $('#slu').onclick = () => fi.click();
@@ -2266,7 +2257,8 @@
     try {
       const wb = await readFile(file);
       S.recon = { file: file.name, rep: parseReport(wb.sheets[0].aoa) };
-      slSaveProject(S.recon.rep, file.name).then(r => { if (r.n) toast(`Đã lưu ${r.n} máy dự án — tab Số liệu tự trừ khỏi số bán`, { ms: 5000 }); }).catch(() => {});
+      slSaveProject(S.recon.rep, file.name).then(r => toast(`Số liệu: đã lưu ${r.n} máy dự án từ file này — tab Số liệu tự trừ khỏi số bán`, { ms: 6000 }))
+        .catch(e => toast('Chưa lưu được số dự án cho tab Số liệu: ' + e.message, { error: true, ms: 8000 }));
       await computeRecon(); renderReconBody();
     } catch (e) { $('#rbody').innerHTML = ''; fail(new Error('Không đối chiếu được: ' + e.message)); }
   }
