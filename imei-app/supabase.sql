@@ -1099,6 +1099,35 @@ begin
 end $$;
 grant execute on function public.admin_set_task_sale(text, bigint[], text) to anon;
 
+-- Số bán hàng (S.O) quản lý tải file lên — mỗi tháng 1 bản, mọi tài khoản xem được
+create table if not exists public.sl_sellout (
+  month       text primary key,
+  rows        jsonb not null,
+  file_name   text,
+  updated_by  text,
+  updated_at  timestamptz not null default now()
+);
+alter table public.sl_sellout enable row level security;
+create or replace function public.admin_sl_upload(p_token text, p_month text, p_rows jsonb, p_name text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users;
+begin
+  u := _admin(p_token);
+  if p_month !~ '^\d{4}-\d{2}$' then raise exception 'Tháng không hợp lệ'; end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then raise exception 'File không có dòng bán nào'; end if;
+  insert into sl_sellout(month, rows, file_name, updated_by, updated_at) values (p_month, p_rows, p_name, u.username, now())
+  on conflict (month) do update set rows = excluded.rows, file_name = excluded.file_name, updated_by = excluded.updated_by, updated_at = now();
+  return jsonb_build_object('month', p_month, 'rows', jsonb_array_length(p_rows));
+end $$;
+grant execute on function public.admin_sl_upload(text, text, jsonb, text) to anon;
+create or replace function public.sl_get(p_token text, p_month text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _auth(p_token);
+  return (select jsonb_build_object('rows', rows, 'name', file_name, 'at', updated_at) from sl_sellout where month = p_month);
+end $$;
+grant execute on function public.sl_get(text, text) to anon;
+
 -- IMEI nào trong danh sách đã có trên hệ thống (để xem trước khi nhập)
 create or replace function public.admin_existing_imeis(p_token text, p_imeis text[]) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -1179,5 +1208,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-12-a')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-15-a')
 on conflict (key) do update set value = excluded.value;

@@ -282,7 +282,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-12-a';
+  const SCHEMA = '2026-12-15-a';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -401,49 +401,52 @@
     const p = t ? a / t : 0, cls = !t || !has ? '' : p >= exp ? 'ok' : p >= exp * 0.85 ? 'warn' : 'bad';
     return `<div class="tgbar ${cls}"><div class="prog tg"><i style="width:${Math.min(100, p * 100).toFixed(1)}%"></i>${t && has ? `<em style="left:${(exp * 100).toFixed(1)}%" title="Tiến độ chuẩn"></em>` : ''}</div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
   }
-  /* Số bán đọc thẳng từ file S.O trên Google Sheet (M.sheet = id file, chia sẻ "Bất kỳ ai có đường liên kết").
-     Bấm "Cập nhật số" hoặc mở tab là web tự tải lại; bản tải gần nhất lưu trên máy để mở nhanh. */
+  /* Số bán: quản lý tải file S.O (.xlsx/.csv, có cột Date, Store ID, Store, PG, Sales, Channel, Sellout) lên máy chủ;
+     mọi tài khoản đọc bản mới nhất của tháng. */
   const SL_CHMAP = { 'TGDĐ': 'TGDĐ', 'TGDD': 'TGDĐ', 'ĐMX': 'ĐMX', 'DMX': 'ĐMX', 'VIETTEL': 'Viettel', 'FPT': 'FPT', 'CELLPHONES': 'CellphoneS' };
-  const slCacheGet = m => { try { return JSON.parse(ls.get('sl_live_' + m) || 'null'); } catch (e) { return null; } };
   function slIso(v, month) {
+    if (typeof v === 'number' && v > 20000 && v < 80000) return parseDate(v);
+    if (v instanceof Date) return Api.ymd(v);
     const s = String(v == null ? '' : v).trim(); let m;
     if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
     if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/))) {   // d/m/y hoặc m/d/y: chọn cách đọc rơi vào đúng tháng
       const a = `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`, b = `${m[3]}-${pad(+m[1])}-${pad(+m[2])}`;
-      return a.slice(0, 7) === month || b.slice(0, 7) !== month ? a : b;
+      return !month || a.slice(0, 7) === month || b.slice(0, 7) !== month ? a : b;
     }
     if (/^\d{5}(\.\d+)?$/.test(s)) return parseDate(+s);
     return null;
   }
-  async function slFetchSheet(M) {
-    if (!window.XLSX) throw new Error('Thư viện Excel chưa tải xong, thử lại sau giây lát');
-    const id = M.sheet, tries = [`https://docs.google.com/spreadsheets/d/${id}/export?format=csv`, `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=1`];
-    let text = null, err = '';
-    for (const u of tries) {
-      try {
-        const r = await fetch(u, { redirect: 'follow', cache: 'no-store' }), t = await r.text();
-        if (!r.ok) { err = `Google trả lỗi ${r.status}`; continue; }
-        if (/^\s*<!doctype html|<html/i.test(t)) { err = 'File Google Sheet chưa chia sẻ công khai'; continue; }
-        text = t; break;
-      } catch (e) { err = 'Không tải được file Google Sheet (mất mạng hoặc file chưa chia sẻ)'; }
-    }
-    if (text == null) throw new Error(err);
-    const wb = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
-    const A = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
-    const hi = A.findIndex(r => r.some(c => norm(c) === 'storeid') && r.some(c => norm(c) === 'sellout'));
-    if (hi < 0) throw new Error('Không thấy cột Store ID / Sellout trong file');
-    const H = A[hi].map(norm), ix = k => H.indexOf(k);
+  // Đọc file S.O → { 'YYYY-MM': [[ngày, storeId, store, PG, sale, kênh, số bán], ...] } (gộp theo ngày + shop cho gọn)
+  function slParse(aoa, month) {
+    const hi = aoa.findIndex(r => r.some(c => norm(c) === 'storeid') && r.some(c => norm(c) === 'sellout'));
+    if (hi < 0) throw new Error('Không thấy cột Store ID / Sellout trong file. File cần có các cột: Date, Store ID, Store, PG, Sales, Channel, Sellout.');
+    const H = aoa[hi].map(norm), ix = k => H.indexOf(k);
     const c = { d: ix('date'), id: ix('storeid'), st: ix('store'), pg: ix('pg'), s: ix('sales'), ch: ix('channel'), so: ix('sellout') };
-    const rows = [];
-    for (const r of A.slice(hi + 1)) {
-      const d = slIso(r[c.d], M.month), sid = String(parseInt(r[c.id], 10));
-      if (!d || d.slice(0, 7) !== M.month || sid === 'NaN') continue;
-      rows.push([d, sid, r[c.st] || '', r[c.pg] || '', r[c.s] || '', r[c.ch] || '', +String(r[c.so]).replace(',', '.') || 0]);
+    if (c.d < 0) throw new Error('Không thấy cột Date trong file');
+    const by = {}, agg = new Map();
+    for (const r of aoa.slice(hi + 1)) {
+      const d = slIso(r[c.d], month), sid = String(parseInt(r[c.id], 10));
+      if (!d || sid === 'NaN') continue;
+      const so = +String(r[c.so]).replace(',', '.') || 0, k = d + '|' + sid;
+      let x = agg.get(k);
+      if (!x) { x = [d, sid, String(r[c.st] || ''), [], String(r[c.s] || ''), String(r[c.ch] || ''), 0]; agg.set(k, x); (by[d.slice(0, 7)] = by[d.slice(0, 7)] || []).push(x); }
+      x[6] += so;
+      for (const n of String(c.pg < 0 ? '' : r[c.pg] || '').split(',')) { const t = n.trim(); if (t && !x[3].includes(t)) x[3].push(t); }
     }
-    if (!rows.length) throw new Error(`File không có dòng bán nào của tháng ${M.month.slice(5)}/${M.month.slice(0, 4)}`);
-    const v = { at: new Date().toISOString(), rows };
-    ls.set('sl_live_' + M.month, JSON.stringify(v));
-    return v;
+    for (const m in by) by[m].forEach(x => { x[3] = x[3].join(', '); x[6] = Math.round(x[6] * 100) / 100; });
+    return by;
+  }
+  async function slUploadFile(file, M0, months) {
+    if (!window.XLSX) throw new Error('Thư viện Excel chưa tải xong, thử lại sau giây lát');
+    const wb = await readFile(file);
+    let by = null, err = null;
+    for (const sh of wb.sheets) { try { by = slParse(sh.aoa, M0.month); if (Object.keys(by).length) break; } catch (e) { err = e; } }
+    if (!by || !Object.keys(by).length) throw err || new Error('File không có dòng bán nào');
+    const ok = Object.keys(by).filter(m => months.includes(m)).sort();
+    if (!ok.length) throw new Error(`File là số tháng ${Object.keys(by).map(m => m.slice(5) + '/' + m.slice(0, 4)).join(', ')} — chưa có target tháng này. Anh gửi target vào chat để Claude thêm.`);
+    const res = [];
+    for (const m of ok) { await Api.slUpload(m, by[m], file.name); res.push([m, by[m].length]); S.slLive[m] = undefined; }
+    return res;
   }
   // Ghép số bán (từng dòng) vào danh sách shop theo Store ID; shop chưa có trong bảng target → thêm, target 0
   function slApply(M, rows) {
@@ -479,10 +482,10 @@
       return;
     }
     if (!slLive()) return;
-    const M0 = M, live = M.sheet ? slCacheGet(M.month) : null;
+    S.slLive = S.slLive || {};
+    if (S.slLive[M.month] === undefined) { try { S.slLive[M.month] = await Api.slLive(M.month) || null; } catch (e) { S.slLive[M.month] = null; } if (!slLive()) return; }
+    const M0 = M, live = S.slLive[M.month];
     if (live && live.rows && live.rows.length) M = slApply(M0, live.rows);
-    S.slAuto = S.slAuto || {};
-    if (M.sheet && !S.slAuto[M.month]) { S.slAuto[M.month] = 1; slFetchSheet(M0).then(() => { if (slLive()) renderSL(); }).catch(() => {}); }
     const admin = S.user.role === 'admin', months = idx.months.slice().sort().reverse();
     // Khớp sale theo tên đăng nhập (giống Chấm IMEI); file cũ chưa có tên đăng nhập thì khớp theo họ tên
     const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean), mine = (n, u) => u ? u === S.user.username : me.includes(norm(n));
@@ -516,15 +519,15 @@
     const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th>${has ? `<th class="num">Ngày ${dd}</th>` : ''}<th class="num">Cần/ngày</th>`;
     const at = live && live.at ? new Date(live.at) : null;
     $('#slb').innerHTML = `<div class="card"><div class="sl-top"><h3 style="margin:0">📊 Bán hàng & tiến độ target</h3>
-        ${M.sheet ? `<button class="btn primary" id="slu">🔄 Cập nhật số</button>` : ''}</div>
+        ${admin ? `<button class="btn primary" id="slu">📤 Cập nhật số</button><input type="file" id="slfi" accept=".xlsx,.xls,.csv" class="hide">` : ''}</div>
       <div class="row" style="align-items:end">
         ${has ? `<div><label class="f" for="sld">Tiến độ đến ngày</label><select id="sld">${dayOpts.map(d => `<option value="${d}" ${d === upd ? 'selected' : ''}>${fmtDate(d)}${d === newest ? ' (mới nhất)' : ''}</option>`).join('')}</select></div>` : ''}
         <div><label class="f" for="slm">Tháng</label><select id="slm">${months.map(m => `<option value="${m}" ${m === S.slMonth ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></div>
         ${admin && sales.length > 1 ? `<div><label class="f" for="sls">Sale</label><select id="sls"><option value="">Cả team (${sales.length} sale)</option>${sales.map(x => `<option value="${esc(x.name)}" ${F.sale === x.name ? 'selected' : ''}>${esc(x.name)}${x.area ? ' · ' + esc(x.area) : ''}</option>`).join('')}</select></div>` : ''}
       </div>
       <p class="muted small" style="margin:8px 0 0">${has ? `Tiến độ đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.
-        ${upd !== newest ? `<br>Số mới nhất có đến ngày <b>${fmtDate(newest)}</b>.` : ''}${at ? `<br>Cập nhật từ Google Sheet lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${fmtDate(Api.ymd(at)).slice(0, 5)}.` : ''}`
-        : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Anh gửi file bán hàng vào chat để Claude cập nhật.' : ''}`}</p></div>
+        ${upd !== newest ? `<br>Số mới nhất có đến ngày <b>${fmtDate(newest)}</b>.` : ''}${at ? `<br>Cập nhật lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${fmtDate(Api.ymd(at)).slice(0, 5)}${live.name ? ` từ file <b>${esc(live.name)}</b>` : ''}.` : ''}`
+        : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Bấm <b>📤 Cập nhật số</b> để tải file S.O lên.' : ''}`}</p></div>
       ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tài khoản đang đăng nhập: <b>${esc(S.user.username)}</b> — chưa có trong bảng target.</span></div></div>` : `
       <div class="stats">
         <div class="stat"><b>${T.target}</b><span>Target máy · ${T.nShop} shop · ${T.pg} PG</span></div>
@@ -556,11 +559,21 @@
       ${M.note ? `<p class="muted small">${esc(M.note)}</p>` : ''}`;
     $('#slm').onchange = e => { S.slMonth = e.target.value; renderSL(); };
     if ($('#sld')) $('#sld').onchange = e => { S.slDay = e.target.value; renderSL(); };
-    if ($('#slu')) $('#slu').onclick = async () => {
-      const b = $('#slu'); b.disabled = true; b.textContent = 'Đang cập nhật…';
-      try { const v = await slFetchSheet(M0); S.slDay = null; S.slDayFor = ''; toast(`Đã cập nhật ${v.rows.length} dòng bán hàng`); renderSL(); }
-      catch (e) { b.disabled = false; b.textContent = '🔄 Cập nhật số'; fail(e); }
-    };
+    if ($('#slu')) {
+      const fi = $('#slfi');
+      $('#slu').onclick = () => fi.click();
+      fi.onchange = async () => {
+        const f = fi.files[0]; fi.value = ''; if (!f) return;
+        const b = $('#slu'); b.disabled = true; b.textContent = 'Đang tải lên…';
+        try {
+          const r = await slUploadFile(f, M0, months);
+          if (!r.some(([m]) => m === S.slMonth)) S.slMonth = r[r.length - 1][0];
+          S.slDay = null; S.slDayFor = '';
+          toast(`Đã cập nhật số bán ${r.map(([m, n]) => `tháng ${m.slice(5)}/${m.slice(0, 4)} (${n} dòng)`).join(', ')}`, { ms: 6000 });
+          renderSL();
+        } catch (e) { b.disabled = false; b.textContent = '📤 Cập nhật số'; fail(e); }
+      };
+    }
     if ($('#sls')) $('#sls').onchange = e => { F.sale = e.target.value; renderSL(); };
     if ($('#slc')) $('#slc').onchange = e => { F.ch = e.target.value; renderSL(); };
     if ($('#slp')) $('#slp').onchange = e => { F.pg = e.target.checked; renderSL(); };
