@@ -1108,6 +1108,10 @@ create table if not exists public.sl_sellout (
   updated_at  timestamptz not null default now()
 );
 alter table public.sl_sellout enable row level security;
+alter table public.sl_sellout alter column rows set default '[]'::jsonb;
+alter table public.sl_sellout add column if not exists proj      jsonb;
+alter table public.sl_sellout add column if not exists proj_name text;
+alter table public.sl_sellout add column if not exists proj_at   timestamptz;
 create or replace function public.admin_sl_upload(p_token text, p_month text, p_rows jsonb, p_name text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare u public.app_users;
@@ -1120,11 +1124,23 @@ begin
   return jsonb_build_object('month', p_month, 'rows', jsonb_array_length(p_rows));
 end $$;
 grant execute on function public.admin_sl_upload(text, text, jsonb, text) to anon;
+-- Số dự án để trừ: từ file đối chiếu IMEI (IMEI có trong Chấm IMEI) — [[ngày, shop, store id, model, số máy], ...]
+create or replace function public.admin_sl_project(p_token text, p_month text, p_rows jsonb, p_name text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  if p_month !~ '^\d{4}-\d{2}$' then raise exception 'Tháng không hợp lệ'; end if;
+  if jsonb_typeof(p_rows) <> 'array' then raise exception 'Dữ liệu không hợp lệ'; end if;
+  insert into sl_sellout(month, proj, proj_name, proj_at) values (p_month, p_rows, p_name, now())
+  on conflict (month) do update set proj = excluded.proj, proj_name = excluded.proj_name, proj_at = now();
+  return jsonb_build_object('month', p_month, 'rows', jsonb_array_length(p_rows));
+end $$;
+grant execute on function public.admin_sl_project(text, text, jsonb, text) to anon;
 create or replace function public.sl_get(p_token text, p_month text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 begin
   perform _auth(p_token);
-  return (select jsonb_build_object('rows', rows, 'name', file_name, 'at', updated_at) from sl_sellout where month = p_month);
+  return (select jsonb_build_object('rows', rows, 'name', file_name, 'at', updated_at, 'proj', proj, 'proj_name', proj_name, 'proj_at', proj_at) from sl_sellout where month = p_month);
 end $$;
 grant execute on function public.sl_get(text, text) to anon;
 
@@ -1208,5 +1224,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-15-a')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-15-b')
 on conflict (key) do update set value = excluded.value;

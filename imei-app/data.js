@@ -75,6 +75,7 @@
     schemaVersion: () => rpc('app_schema_version', {}),
     slUpload: (t, month, rows, name) => rpc('admin_sl_upload', { p_token: t, p_month: month, p_rows: rows, p_name: name || null }),
     slLive: (t, month) => rpc('sl_get', { p_token: t, p_month: month }),
+    slProject: (t, month, rows, name) => rpc('admin_sl_project', { p_token: t, p_month: month, p_rows: rows, p_name: name || null }),
     pmhUpdate: (t, id, shop, used) => rpc('pmh_update', { p_token: t, p_id: id, p_shop: shop || null, p_used: !!used }),
     pmhPg: (t, id, sent) => rpc('pmh_pg', { p_token: t, p_id: id, p_sent: !!sent }),
     pmhOpen: (t, ids, open) => rpc('admin_pmh_open', { p_token: t, p_ids: ids, p_open: !!open }),
@@ -283,13 +284,17 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-15-a'; },
+    async schemaVersion() { return '2026-12-15-b'; },
     async slUpload(t, month, rows, name) {
       const u = admin(t); if (!rows || !rows.length) throw new Error('File không có dòng bán nào');
-      const d = load(); d.sl = d.sl || {}; d.sl[month] = { rows, name: name || null, at: new Date().toISOString(), by: u.username }; save();
+      const d = load(); d.sl = d.sl || {}; d.sl[month] = Object.assign(d.sl[month] || {}, { rows, name: name || null, at: new Date().toISOString(), by: u.username }); save();
       return delay({ month, rows: rows.length });
     },
-    async slLive(t, month) { auth(t); const x = (load().sl || {})[month]; return delay(x ? clone({ rows: x.rows, name: x.name, at: x.at }) : null); },
+    async slLive(t, month) { auth(t); const x = (load().sl || {})[month]; return delay(x ? clone({ rows: x.rows || [], name: x.name, at: x.at, proj: x.proj || null, proj_name: x.proj_name, proj_at: x.proj_at }) : null); },
+    async slProject(t, month, rows, name) {
+      admin(t); const d = load(); d.sl = d.sl || {}; d.sl[month] = Object.assign(d.sl[month] || { rows: [] }, { proj: rows, proj_name: name || null, proj_at: new Date().toISOString() }); save();
+      return delay({ month, rows: rows.length });
+    },
     async pmhShops(t, list) { admin(t); const d = load(); if (list) { d.pmhShops = list; save(); } return delay(clone(d.pmhShops || [])); },
     async pmhMy(t) {
       const u = auth(t), d = load(), lim = Date.now() - 60 * 864e5, td = today();
@@ -402,6 +407,7 @@
     schemaVersion: () => B.schemaVersion().catch(() => null),
     slUpload: (month, rows, name) => call('slUpload', month, rows, name),
     slLive: month => call('slLive', month),
+    slProject: (month, rows, name) => call('slProject', month, rows, name),
     pmhUpdate: (id, shop, used) => call('pmhUpdate', id, shop, used),
     pmhPg: (id, sent) => call('pmhPg', id, sent),
     pmhOpen: (ids, open) => call('pmhOpen', ids, open),
