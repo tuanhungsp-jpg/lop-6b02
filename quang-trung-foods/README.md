@@ -1,6 +1,6 @@
 # Quang Trung Foods – Quản lý đặt hàng
 
-Ứng dụng web nội bộ gồm các tab: **Đặt hàng hôm nay** (nạp file KiotViet, tổng hợp theo nhà cung cấp), **Lịch sử**, **Đơn theo trường** (mã cân), **Chấm công Ship** và **Danh bạ nhà cung cấp**.
+Ứng dụng web nội bộ cho 2 cửa hàng **Quang Trung Foods** và **Bảo Tín Foods** (sau khi đăng nhập chọn cửa hàng, dữ liệu mỗi cửa hàng lưu riêng), gồm các tab: **Đặt hàng hôm nay** (nạp file KiotViet, tổng hợp theo nhà cung cấp), **Lịch sử**, **Đơn theo trường** (mã cân), **Chấm công Ship** và **Danh bạ nhà cung cấp**.
 
 - Giao diện: một trang tĩnh (`index.html`), chạy trên **Vercel**.
 - Dữ liệu và đăng nhập: **Supabase** (bảng `kv`, cập nhật trực tiếp giữa các máy).
