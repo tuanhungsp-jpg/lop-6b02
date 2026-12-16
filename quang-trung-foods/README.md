@@ -12,6 +12,7 @@
 | `index.html` | Toàn bộ ứng dụng |
 | `config.js` | Địa chỉ Supabase và anon key |
 | `schema.sql` | Tạo bảng và quyền trong Supabase (chạy 1 lần) |
+| `phan-quyen.sql` | Phân quyền: mỗi tài khoản chỉ thấy cửa hàng được cấp (chạy sau schema.sql) |
 
 ## Bước 1: Cài Supabase
 

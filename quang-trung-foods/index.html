@@ -465,12 +465,19 @@ async function start(u){if(user&&user.id===u.id)return;user=u;$('#login').hidden
   chan=sb.channel('kv-changes').on('postgres_changes',{event:'*',schema:'public',table:T},p=>{const row=(p.new&&p.new.col)?p.new:p.old;if(!row||!row.col)return;const c=ownCol(row.col);if(!c||c==='days')return;
     if(c==='config'){if(p.eventType!=='DELETE'&&p.new.id==='main')setCfg(p.new.data)}else{const k=REV[c];if(!k)return;if(p.eventType==='DELETE'){const o={...S[k]};delete o[row.id];S[k]=o}else S[k]={...S[k],[row.id]:p.new.data}}
     render()}).subscribe(st=>{if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')setMode(u.email+' · mất kết nối trực tiếp',false)});
+  let ids=STORES.map(x=>x.id);
+  const{data:acc,error:ae}=await sb.from('store_access').select('store');
+  if(!ae)ids=(acc||[]).map(r=>r.store);
+  allowed=STORES.filter(x=>ids.includes(x.id));
+  if(!allowed.length){$('#storeList').innerHTML='<p class="note" style="margin:0">Tài khoản <b>'+esc(u.email)+'</b> chưa được cấp quyền vào cửa hàng nào. Anh/chị liên hệ quản lý để được cấp quyền.</p>';$('#storePick').hidden=false;return}
+  if(allowed.length===1){openStore(allowed[0].id);return}
   pickStore()}
-function pickStore(){$('#storeList').innerHTML=STORES.map(x=>'<button class="store" data-store="'+x.id+'"><span class="logo">'+x.short+'</span><b>'+esc(x.name)+'</b><span class="muted small">'+(store&&store.id===x.id?'Đang mở':'Bấm để vào')+'</span></button>').join('');$('#storePick').hidden=false;setTimeout(()=>{const b=$('#storeList .store');b&&b.focus()},50)}
-async function openStore(id){const x=STORES.find(s=>s.id===id);if(!x)return;$('#storePick').hidden=true;if(store&&store.id===id)return;
+let allowed=STORES;
+function pickStore(){if(allowed.length<2)return;$('#storeList').innerHTML=allowed.map(x=>'<button class="store" data-store="'+x.id+'"><span class="logo">'+x.short+'</span><b>'+esc(x.name)+'</b><span class="muted small">'+(store&&store.id===x.id?'Đang mở':'Bấm để vào')+'</span></button>').join('');$('#storePick').hidden=false;setTimeout(()=>{const b=$('#storeList .store');b&&b.focus()},50)}
+async function openStore(id){const x=allowed.find(s=>s.id===id);if(!x)return;$('#storePick').hidden=true;if(store&&store.id===id)return;
   if(S.dirty&&S.items.length&&store&&store.id!==id&&!(await ask('Đơn ngày '+vn(S.date)+' của '+store.name+' chưa lưu. Vẫn đổi cửa hàng?','Đổi cửa hàng'))){return}
   store=x;try{localStorage.setItem('qtf-store',id)}catch(e){}
-  $('#storeTitle').textContent='Quản lý đặt hàng - '+x.name;document.title=x.name+' - Quản lý đặt hàng';$('#switchStore').hidden=false;
+  $('#storeTitle').textContent='Quản lý đặt hàng - '+x.name;document.title=x.name+' - Quản lý đặt hàng';$('#switchStore').hidden=allowed.length<2;
   for(const c in COLS)S[c]={};S.cfg={prodSup:{},codes:{}};S.items=[];S.status={};S.file='';S.saved=false;S.dirty=false;S.sel='*';S.shipStaff='';S.pick=[];S.pickPrice={};S.schoolSup='*';
   $('#main').innerHTML='<div class="card empty">Đang tải dữ liệu '+esc(x.name)+'…</div>';setMode('Đang tải…',false);
   const{data,error}=await sb.from(T).select('col,id,data').in('col',[...Object.values(COLS),'config'].map(P)).limit(10000);
