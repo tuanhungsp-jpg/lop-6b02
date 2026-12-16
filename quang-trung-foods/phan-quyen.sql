@@ -1,6 +1,7 @@
 -- PHÂN QUYỀN THEO CỬA HÀNG (chạy 1 lần trong Supabase → SQL Editor, SAU khi đã chạy schema.sql)
 -- qt = Quang Trung Foods, bt = Bảo Tín Foods
--- Sau khi chạy: tài khoản nào CHƯA được cấp quyền sẽ không thấy dữ liệu nào.
+-- Chạy nguyên văn, KHÔNG cần sửa gì. Cấp quyền cho nhân viên làm trong web: nút "Quản trị tài khoản".
+-- (Tài khoản quản trị = email đặt ở biến ADMIN_EMAILS trên Vercel, tự được vào cả 2 cửa hàng.)
 
 -- 1. Bảng ghi ai được vào cửa hàng nào
 create table if not exists public.store_access (
@@ -38,7 +39,7 @@ create policy "kv_update" on public.kv for update to authenticated
 create policy "kv_delete" on public.kv for delete to authenticated
   using (public.has_store(public.kv_store(col)));
 
--- 4. CẤP QUYỀN — sửa email rồi chạy. Mỗi dòng = 1 người, 1 cửa hàng.
+-- 4. (Không bắt buộc) Cấp quyền bằng SQL thay vì trong web — sửa email rồi chạy. Mỗi dòng = 1 người, 1 cửa hàng.
 --    Quản lý được vào cả 2 thì thêm 2 dòng (qt và bt).
 -- insert into public.store_access (user_id, store) select id, 'qt' from auth.users where email = 'quanly@gmail.com' on conflict do nothing;
 -- insert into public.store_access (user_id, store) select id, 'bt' from auth.users where email = 'quanly@gmail.com' on conflict do nothing;

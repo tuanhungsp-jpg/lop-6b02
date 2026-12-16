@@ -141,7 +141,7 @@ td select{min-height:36px;font-size:14px;max-width:220px}
 <header class="top"><div class="wrap row between">
   <div class="row"><span class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V12"/><path d="m16 17 2 2 4-4"/><path d="M21 11.13V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l1.32-.75"/><path d="M3.29 7 12 12l8.71-5"/></svg></span>
   <div><h1 id="storeTitle">Quản lý đặt hàng</h1><small>Theo NCC · mã cân theo trường</small></div></div>
-  <div class="row"><button id="switchStore" class="btn sm" style="background:var(--y);color:var(--g);border-color:var(--y)" hidden>Đổi cửa hàng</button><div id="mode"><i></i><span>Đang kết nối…</span></div><button id="logout" class="btn sm" style="background:transparent;color:#fff;border-color:#ffffff40" hidden>Đăng xuất</button></div>
+  <div class="row"><button id="adminBtn" class="btn sm" style="background:transparent;color:#fff;border-color:#ffffff40" hidden>Quản trị tài khoản</button><button id="switchStore" class="btn sm" style="background:var(--y);color:var(--g);border-color:var(--y)" hidden>Đổi cửa hàng</button><div id="mode"><i></i><span>Đang kết nối…</span></div><button id="logout" class="btn sm" style="background:transparent;color:#fff;border-color:#ffffff40" hidden>Đăng xuất</button></div>
 </div></header>
 <div id="login" class="bg" hidden><form class="modal" id="lgForm" style="width:min(400px,100%)">
   <h3>Đăng nhập</h3><p class="muted small">Tài khoản nội bộ Quang Trung Foods · Bảo Tín Foods.</p>
@@ -465,6 +465,8 @@ async function start(u){if(user&&user.id===u.id)return;user=u;$('#login').hidden
   chan=sb.channel('kv-changes').on('postgres_changes',{event:'*',schema:'public',table:T},p=>{const row=(p.new&&p.new.col)?p.new:p.old;if(!row||!row.col)return;const c=ownCol(row.col);if(!c||c==='days')return;
     if(c==='config'){if(p.eventType!=='DELETE'&&p.new.id==='main')setCfg(p.new.data)}else{const k=REV[c];if(!k)return;if(p.eventType==='DELETE'){const o={...S[k]};delete o[row.id];S[k]=o}else S[k]={...S[k],[row.id]:p.new.data}}
     render()}).subscribe(st=>{if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')setMode(u.email+' · mất kết nối trực tiếp',false)});
+  try{isAdmin=!!(await api('me')).admin}catch(e){isAdmin=false}
+  $('#adminBtn').hidden=!isAdmin;
   let ids=STORES.map(x=>x.id);
   const{data:acc,error:ae}=await sb.from('store_access').select('store');
   if(!ae)ids=(acc||[]).map(r=>r.store);
@@ -472,7 +474,24 @@ async function start(u){if(user&&user.id===u.id)return;user=u;$('#login').hidden
   if(!allowed.length){$('#storeList').innerHTML='<p class="note" style="margin:0">Tài khoản <b>'+esc(u.email)+'</b> chưa được cấp quyền vào cửa hàng nào. Anh/chị liên hệ quản lý để được cấp quyền.</p>';$('#storePick').hidden=false;return}
   if(allowed.length===1){openStore(allowed[0].id);return}
   pickStore()}
-let allowed=STORES;
+let allowed=STORES,isAdmin=false;
+async function api(action,data={}){const{data:{session}}=await sb.auth.getSession();const r=await fetch('/api/admin',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session?session.access_token:'')},body:JSON.stringify({action,...data})});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j.error||('Lỗi máy chủ '+r.status));return j}
+const chk='style="width:22px;min-height:22px;accent-color:#047857"';
+async function adminPanel(){openModal('<h3>Quản trị tài khoản</h3><div id="adm" class="gap"><p class="muted">Đang tải…</p></div>');$('#modal .modal').style.width='min(860px,100%)';admLoad()}
+async function admLoad(){let j;try{j=await api('list')}catch(e){$('#adm').innerHTML='<p class="note" style="margin:0">'+esc(e.message)+'</p><div class="acts2"><button class="btn" data-a="close">Đóng</button></div>';return}
+  const users=(j.users||[]).sort((a,b)=>a.email.localeCompare(b.email));
+  $('#adm').innerHTML='<form id="admNew" class="card" style="padding:14px;display:grid;gap:10px"><b>Tạo tài khoản nhân viên</b><div class="form3" style="padding:0"><label class="f"><span>Email đăng nhập</span><input id="anE" type="email" autocomplete="off" required></label><label class="f"><span>Mật khẩu (ít nhất 6 ký tự)</span><input id="anP" type="text" autocomplete="off" minlength="6" required></label></div><div class="row"><span class="small" style="font-weight:600">Được vào:</span>'+STORES.map(x=>'<label class="row" style="gap:6px"><input type="checkbox" class="anS" value="'+x.id+'" '+chk+'>'+esc(x.name)+'</label>').join('')+'</div><div><button class="btn pri" type="submit" id="anBtn">Tạo tài khoản</button></div></form>'+
+  '<div id="admMsg"></div><div class="scroll"><table class="stack"><thead><tr><th>Tài khoản</th>'+STORES.map(x=>'<th>'+esc(x.name)+'</th>').join('')+'<th></th></tr></thead><tbody>'+
+  users.map(u=>'<tr><td><b>'+esc(u.email)+'</b>'+(u.admin?' <span class="pill">Quản trị</span>':'')+'<div class="small muted">'+(u.last_sign_in_at?'Đăng nhập gần nhất: '+esc(new Date(u.last_sign_in_at).toLocaleString('vi-VN')):'Chưa đăng nhập lần nào')+'</div></td>'+
+    STORES.map(x=>'<td><input type="checkbox" class="auS" data-u="'+esc(u.id)+'" value="'+x.id+'"'+(u.stores.includes(x.id)?' checked':'')+(u.admin?' disabled title="Quản trị luôn vào được cả 2"':'')+' '+chk+' aria-label="'+esc(x.name)+'"></td>').join('')+
+    '<td><div class="row"><button class="btn sm" type="button" data-adm="pw" data-u="'+esc(u.id)+'" data-e="'+esc(u.email)+'">Đổi mật khẩu</button>'+(u.self?'':'<button class="btn sm ghost danger" type="button" data-adm="del" data-u="'+esc(u.id)+'" data-e="'+esc(u.email)+'">Xoá</button>')+'</div></td></tr>').join('')+
+  '</tbody></table></div><div class="acts2"><button class="btn" data-a="close">Đóng</button></div>';
+  $('#admNew').onsubmit=async e=>{e.preventDefault();const b=$('#anBtn');b.disabled=true;try{await api('create',{email:$('#anE').value,password:$('#anP').value,stores:[...document.querySelectorAll('.anS:checked')].map(x=>x.value)});toast('Đã tạo tài khoản '+$('#anE').value);admLoad()}catch(err){toast(err.message);b.disabled=false}};
+  for(const c of document.querySelectorAll('.auS'))c.onchange=async()=>{const u=c.dataset.u;const st=[...document.querySelectorAll('.auS[data-u="'+u+'"]:checked')].map(x=>x.value);try{await api('setStores',{user_id:u,stores:st});toast('Đã cập nhật quyền')}catch(err){toast(err.message);c.checked=!c.checked}};
+  for(const b of document.querySelectorAll('[data-adm]'))b.onclick=async()=>{const u=b.dataset.u,em=b.dataset.e,m=$('#admMsg');
+    if(b.dataset.adm==='pw'){m.innerHTML='<div class="card" style="padding:12px;display:grid;gap:8px"><b>Đổi mật khẩu cho '+esc(em)+'</b><div class="row"><input id="npw" type="text" placeholder="Mật khẩu mới (ít nhất 6 ký tự)" style="flex:1;width:auto"><button class="btn pri" type="button" id="npwOk">Lưu</button><button class="btn" type="button" id="npwNo">Huỷ</button></div></div>';$('#npw').focus();$('#npwNo').onclick=()=>m.innerHTML='';$('#npwOk').onclick=async()=>{try{await api('password',{user_id:u,password:$('#npw').value});m.innerHTML='';toast('Đã đổi mật khẩu cho '+em)}catch(err){toast(err.message)}}}
+    else{m.innerHTML='<div class="note" style="margin:0;display:flex;gap:10px;flex-wrap:wrap;align-items:center">Xoá hẳn tài khoản <b>'+esc(em)+'</b>? Người này sẽ không đăng nhập được nữa. Dữ liệu đơn hàng vẫn giữ.<button class="btn sm danger" type="button" id="delOk">Xoá tài khoản</button><button class="btn sm" type="button" id="delNo">Huỷ</button></div>';$('#delNo').onclick=()=>m.innerHTML='';$('#delOk').onclick=async()=>{try{await api('delete',{user_id:u});toast('Đã xoá '+em);admLoad()}catch(err){toast(err.message)}}}}}
+$('#adminBtn').addEventListener('click',adminPanel);
 function pickStore(){if(allowed.length<2)return;$('#storeList').innerHTML=allowed.map(x=>'<button class="store" data-store="'+x.id+'"><span class="logo">'+x.short+'</span><b>'+esc(x.name)+'</b><span class="muted small">'+(store&&store.id===x.id?'Đang mở':'Bấm để vào')+'</span></button>').join('');$('#storePick').hidden=false;setTimeout(()=>{const b=$('#storeList .store');b&&b.focus()},50)}
 async function openStore(id){const x=allowed.find(s=>s.id===id);if(!x)return;$('#storePick').hidden=true;if(store&&store.id===id)return;
   if(S.dirty&&S.items.length&&store&&store.id!==id&&!(await ask('Đơn ngày '+vn(S.date)+' của '+store.name+' chưa lưu. Vẫn đổi cửa hàng?','Đổi cửa hàng'))){return}

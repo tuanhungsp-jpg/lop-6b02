@@ -47,3 +47,15 @@ Sau này mỗi lần sửa code và đẩy lên GitHub, Vercel sẽ tự cập n
 **File KiotViet** (.xlsx, .xls, .csv): ứng dụng tự nhận các cột *Tên hàng*, *Số lượng*, *ĐVT*, *Tên khách hàng* (trường) và *Mã hàng*. Nếu không nhận ra, ứng dụng sẽ hiện hộp thoại để chọn cột bằng tay.
 
 **File Ship & tuyến**: cần có các cột *Tên ship*, *Tuyến* (hoặc *Trường*) và *Giá*.
+
+## Quản trị tài khoản (trong web)
+
+Làm 1 lần:
+1. Supabase → SQL Editor: chạy nguyên văn file `phan-quyen.sql`.
+2. Supabase → Project Settings → API Keys → Secret keys: sao chép khoá `sb_secret_...` (không gửi cho ai).
+3. Vercel → dự án foods → Settings → Environment Variables, thêm:
+   - `SUPABASE_SECRET_KEY` = khoá vừa sao chép
+   - `ADMIN_EMAILS` = email quản trị (nhiều email cách nhau dấu phẩy)
+   rồi Redeploy.
+
+Sau đó đăng nhập bằng email quản trị → nút **Quản trị tài khoản**: tạo nhân viên, tick cửa hàng được vào, đổi mật khẩu, xoá tài khoản.
