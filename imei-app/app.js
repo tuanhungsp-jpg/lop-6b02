@@ -357,17 +357,22 @@
   const tpGet = async f => { const r = await fetch(`thiphan/${f}?v=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error('Chưa có số liệu thị phần.'); return r.json(); };
   const tpPct = (v, t) => v === t ? '100%' : (v / t * 100).toFixed(1).replace('.', ',') + '%';
   const tpDay = d => { const [y, m, dd] = d.split('-'); return `${dd}/${m}/${y}`; };
+  // Loại Apple: bỏ cột Apple, thị trường & thị phần tính trên phần còn lại (Android)
+  const tpCols = () => TP_BRANDS.map((b, i) => i).filter(i => !(S.tpNoApple && TP_BRANDS[i] === 'Apple'));
   function tpTable(sec) {
-    return `<div class="card tp-card"><h3>${esc(sec.title)}</h3><div class="tbl-wrap"><table class="tp"><thead><tr><th class="tp-n">${esc(sec.label || '')}</th><th class="num">Thị<br>trường</th>
-      ${TP_BRANDS.map((b, i) => `<th class="tp-b" style="background:${TP_HEAD[i]};color:${TP_HTXT[i]}">${b}</th>`).join('')}</tr></thead><tbody>
-      ${sec.rows.map(r => {
+    const K = tpCols();
+    return `<div class="card tp-card"><h3>${esc(sec.title)}</h3><div class="tbl-wrap"><table class="tp"><thead><tr><th class="tp-n">${esc(sec.label || '')}</th><th class="num">Thị<br>trường${S.tpNoApple ? '<br><small>(trừ Apple)</small>' : ''}</th>
+      ${K.map(i => `<th class="tp-b" style="background:${TP_HEAD[i]};color:${TP_HTXT[i]}">${TP_BRANDS[i]}</th>`).join('')}</tr></thead><tbody>
+      ${sec.rows.map(r0 => {
+        const r = Object.assign({}, r0, { c: K.map(i => r0.c[i]) }), cell = K;
         const t = r.c.reduce((a, b) => a + b, 0), mx = Math.max(...r.c), warn = r.kind === 'sub' && r.c[0] === 0 && t >= 5 && sec.label === 'Shop';
         return `<tr class="tp-${r.kind || 'row'}${warn ? ' tp-warn' : ''}"><td class="tp-n">${esc(r.name)}${r.pg ? `<div class="muted small">👤 ${esc(r.pg)}</div>` : ''}</td><td class="num"><b>${t}</b></td>
-          ${r.c.map((v, i) => v > 0 ? `<td class="tp-c" style="background:rgba(${TP_CELL[i]},${(0.08 + v / t * 0.5).toFixed(2)})"><span class="${v === mx ? 'tp-top' : ''}">${v}</span><small>${tpPct(v, t)}</small></td>`
+          ${r.c.map((v, j) => v > 0 ? `<td class="tp-c" style="background:rgba(${TP_CELL[cell[j]]},${(0.08 + v / t * 0.5).toFixed(2)})"><span class="${v === mx ? 'tp-top' : ''}">${v}</span><small>${tpPct(v, t)}</small></td>`
             : '<td class="tp-c tp-z">–</td>').join('')}</tr>`;
       }).join('')}</tbody></table></div></div>`;
   }
   async function thiPhan() {
+    if (S.tpNoApple === undefined) S.tpNoApple = ls.get('tp_noapple') === '1';
     let idx, d;
     try {
       idx = await tpGet('index.json');
@@ -382,10 +387,12 @@
     if (!admin) secs = secs.map(s => ({ ...s, rows: s.rows.filter(r => r.sale && me.includes(norm(r.sale))) })).filter(s => s.rows.length);
     $('#mb2').innerHTML = `<div class="card"><div class="row" style="align-items:end">
         <div><label class="f" for="tpd">📈 Số máy & thị phần MWG</label><select id="tpd">${days.map(x => `<option value="${x}" ${x === S.tpDay ? 'selected' : ''}>${esc((idx.labels || {})[x] || 'Ngày ' + tpDay(x))}</option>`).join('')}</select></div></div>
+        <label class="small" style="display:inline-flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" class="chk" id="tpna" ${S.tpNoApple ? 'checked' : ''}> <b>Loại Apple</b> (tính thị phần trong nhóm Android)</label>
         <p class="muted small" style="margin:8px 0 0">Số lớn = số máy, số nhỏ = thị phần trong dòng. Chữ đậm = hãng dẫn đầu.${admin ? ' Dòng tô hồng = shop từ 5 máy chưa bán OPPO.' : ''}</p></div>
       ${secs.length ? secs.map(tpTable).join('') : `<div class="card"><div class="empty">Ngày này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>`}
       ${admin && d.note ? `<p class="muted small">${esc(d.note)}</p>` : ''}`;
     $('#tpd').onchange = e => { S.tpDay = e.target.value; thiPhan(); };
+    $('#tpna').onchange = e => { S.tpNoApple = e.target.checked; ls.set('tp_noapple', S.tpNoApple ? '1' : '0'); thiPhan(); };
   }
 
   /* ---- Số liệu bán hàng & tiến độ target: đọc so-lieu/<YYYY-MM>.json (Claude cập nhật từ file anh gửi)
