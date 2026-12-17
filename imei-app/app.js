@@ -97,10 +97,10 @@
   // Tab đang tạm ẩn (đưa lại: xoá tên khỏi danh sách hidden)
   const HIDDEN_MODS = [];
   // Tab con của MWG đang tạm ẩn (đưa lại: xoá tên khỏi danh sách)
-  const HIDDEN_MWG = ['thi-phan'];
+  const HIDDEN_MWG = [];
   const MODS = [['sl', ICON_SL, 'Số liệu'], ['mwg', ICON_MWG, 'MWG'], ['imei', ICON_IMEI, 'Chấm IMEI']].filter(([k]) => !HIDDEN_MODS.includes(k));
   const S = {
-    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: MODS.some(([k]) => k === ls.get('app_mod')) ? ls.get('app_mod') : 'sl', mwgTab: 'pmh',
+    user: null, tasks: [], view: 'todo', q: '', zalo: null, mod: MODS.some(([k]) => k === ls.get('app_mod')) ? ls.get('app_mod') : 'sl', mwgTab: 'thi-phan',
     tab: 'overview', f: { from: monthStart(), to: monthEnd(), sale: '', st: '', q: '' },
     all: [], users: [], showN: 200, sel: new Set(), imp: null,
   };
@@ -362,7 +362,7 @@
       ${TP_BRANDS.map((b, i) => `<th class="tp-b" style="background:${TP_HEAD[i]};color:${TP_HTXT[i]}">${b}</th>`).join('')}</tr></thead><tbody>
       ${sec.rows.map(r => {
         const t = r.c.reduce((a, b) => a + b, 0), mx = Math.max(...r.c), warn = r.kind === 'sub' && r.c[0] === 0 && t >= 5 && sec.label === 'Shop';
-        return `<tr class="tp-${r.kind || 'row'}${warn ? ' tp-warn' : ''}"><td class="tp-n">${esc(r.name)}</td><td class="num"><b>${t}</b></td>
+        return `<tr class="tp-${r.kind || 'row'}${warn ? ' tp-warn' : ''}"><td class="tp-n">${esc(r.name)}${r.pg ? `<div class="muted small">👤 ${esc(r.pg)}</div>` : ''}</td><td class="num"><b>${t}</b></td>
           ${r.c.map((v, i) => v > 0 ? `<td class="tp-c" style="background:rgba(${TP_CELL[i]},${(0.08 + v / t * 0.5).toFixed(2)})"><span class="${v === mx ? 'tp-top' : ''}">${v}</span><small>${tpPct(v, t)}</small></td>`
             : '<td class="tp-c tp-z">–</td>').join('')}</tr>`;
       }).join('')}</tbody></table></div></div>`;
@@ -381,7 +381,7 @@
     let secs = d.sections;
     if (!admin) secs = secs.map(s => ({ ...s, rows: s.rows.filter(r => r.sale && me.includes(norm(r.sale))) })).filter(s => s.rows.length);
     $('#mb2').innerHTML = `<div class="card"><div class="row" style="align-items:end">
-        <div><label class="f" for="tpd">📈 Số máy & thị phần MWG theo ngày</label><select id="tpd">${days.map(x => `<option value="${x}" ${x === S.tpDay ? 'selected' : ''}>Ngày ${tpDay(x)}</option>`).join('')}</select></div></div>
+        <div><label class="f" for="tpd">📈 Số máy & thị phần MWG</label><select id="tpd">${days.map(x => `<option value="${x}" ${x === S.tpDay ? 'selected' : ''}>${esc((idx.labels || {})[x] || 'Ngày ' + tpDay(x))}</option>`).join('')}</select></div></div>
         <p class="muted small" style="margin:8px 0 0">Số lớn = số máy, số nhỏ = thị phần trong dòng. Chữ đậm = hãng dẫn đầu.${admin ? ' Dòng tô hồng = shop từ 5 máy chưa bán OPPO.' : ''}</p></div>
       ${secs.length ? secs.map(tpTable).join('') : `<div class="card"><div class="empty">Ngày này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>`}
       ${admin && d.note ? `<p class="muted small">${esc(d.note)}</p>` : ''}`;
