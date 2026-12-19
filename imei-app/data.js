@@ -75,6 +75,8 @@
     schemaVersion: () => rpc('app_schema_version', {}),
     slUpload: (t, month, rows, name) => rpc('admin_sl_upload', { p_token: t, p_month: month, p_rows: rows, p_name: name || null }),
     slLive: (t, month) => rpc('sl_get', { p_token: t, p_month: month }),
+    reconSave: (t, rows, files) => rpc('admin_recon_save', { p_token: t, p_rows: rows, p_files: files }),
+    reconGet: t => rpc('admin_recon_get', { p_token: t }),
     slProject: (t, month, rows, name) => rpc('admin_sl_project', { p_token: t, p_month: month, p_rows: rows, p_name: name || null }),
     pmhUpdate: (t, id, shop, used) => rpc('pmh_update', { p_token: t, p_id: id, p_shop: shop || null, p_used: !!used }),
     pmhPg: (t, id, sent) => rpc('pmh_pg', { p_token: t, p_id: id, p_sent: !!sent }),
@@ -284,7 +286,9 @@
     },
     async pmhList(t, f) { admin(t); return delay(clone((load().pmh || []).filter(p => p.date >= f.from && p.date <= f.to))); },
     async pmhDelete(t, ids) { admin(t); const d = load(), s = new Set(ids), n = (d.pmh || []).length; d.pmh = (d.pmh || []).filter(p => !s.has(p.id)); save(); return delay(n - d.pmh.length); },
-    async schemaVersion() { return '2026-12-15-b'; },
+    async schemaVersion() { return '2026-12-19-a'; },
+    async reconSave(t, rows, files) { admin(t); const d = load(); d.recon = { rows, files, at: new Date().toISOString() }; save(); return delay({ rows: rows.length }); },
+    async reconGet(t) { admin(t); const x = load().recon; return delay(x ? clone(x) : null); },
     async slUpload(t, month, rows, name) {
       const u = admin(t); if (!rows || !rows.length) throw new Error('File không có dòng bán nào');
       const d = load(); d.sl = d.sl || {}; d.sl[month] = Object.assign(d.sl[month] || {}, { rows, name: name || null, at: new Date().toISOString(), by: u.username }); save();
@@ -407,6 +411,8 @@
     schemaVersion: () => B.schemaVersion().catch(() => null),
     slUpload: (month, rows, name) => call('slUpload', month, rows, name),
     slLive: month => call('slLive', month),
+    reconSave: (rows, files) => call('reconSave', rows, files),
+    reconGet: () => call('reconGet'),
     slProject: (month, rows, name) => call('slProject', month, rows, name),
     pmhUpdate: (id, shop, used) => call('pmhUpdate', id, shop, used),
     pmhPg: (id, sent) => call('pmhPg', id, sent),

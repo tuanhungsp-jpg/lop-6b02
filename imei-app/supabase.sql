@@ -1144,6 +1144,34 @@ begin
 end $$;
 grant execute on function public.sl_get(text, text) to anon;
 
+-- Đối chiếu báo cáo center: lưu dữ liệu đã tải (gộp các lần tải) để lần sau mở lại không phải tải lại
+create table if not exists public.recon_data (
+  id          int primary key default 1 check (id = 1),
+  rows        jsonb not null default '[]'::jsonb,
+  files       jsonb not null default '[]'::jsonb,
+  updated_by  text,
+  updated_at  timestamptz not null default now()
+);
+alter table public.recon_data enable row level security;
+create or replace function public.admin_recon_save(p_token text, p_rows jsonb, p_files jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare u public.app_users;
+begin
+  u := _admin(p_token);
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_typeof(p_files) <> 'array' then raise exception 'Dữ liệu không hợp lệ'; end if;
+  insert into recon_data(id, rows, files, updated_by, updated_at) values (1, p_rows, p_files, u.username, now())
+  on conflict (id) do update set rows = excluded.rows, files = excluded.files, updated_by = excluded.updated_by, updated_at = now();
+  return jsonb_build_object('rows', jsonb_array_length(p_rows));
+end $$;
+grant execute on function public.admin_recon_save(text, jsonb, jsonb) to anon;
+create or replace function public.admin_recon_get(p_token text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  return (select jsonb_build_object('rows', rows, 'files', files, 'at', updated_at) from recon_data where id = 1);
+end $$;
+grant execute on function public.admin_recon_get(text) to anon;
+
 -- IMEI nào trong danh sách đã có trên hệ thống (để xem trước khi nhập)
 create or replace function public.admin_existing_imeis(p_token text, p_imeis text[]) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -1224,5 +1252,5 @@ language sql stable security definer set search_path = public as $$
   select value from app_settings where key = 'schema_version'
 $$;
 grant execute on function public.app_schema_version() to anon;
-insert into public.app_settings(key, value) values ('schema_version', '2026-12-15-b')
+insert into public.app_settings(key, value) values ('schema_version', '2026-12-19-a')
 on conflict (key) do update set value = excluded.value;

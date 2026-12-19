@@ -282,7 +282,7 @@
   }
 
   /* Nhắc quản lý chạy lại supabase.sql khi cơ sở dữ liệu cũ hơn bản web */
-  const SCHEMA = '2026-12-15-b';
+  const SCHEMA = '2026-12-19-a';
   async function checkSchema() {
     if (!S.user || S.user.role !== 'admin') return;
     const v = await Api.schemaVersion();
@@ -2257,14 +2257,33 @@
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) loadReport(e.dataTransfer.files[0]); };
     fi.onchange = () => { if (fi.files[0]) loadReport(fi.files[0]); fi.value = ''; };
     if (S.recon && S.recon.res) renderReconBody();
+    else if (!S.reconTried) {   // mở lại: lấy dữ liệu đối chiếu đã lưu trên máy chủ
+      S.reconTried = true;
+      $('#rbody').innerHTML = '<div class="boot">Đang tải dữ liệu đối chiếu đã lưu…</div>';
+      Api.reconGet().then(async x => {
+        if (!$('#rbody')) return;
+        if (!x || !x.rows || !x.rows.length) { $('#rbody').innerHTML = ''; return; }
+        S.recon = { files: x.files || [], rep: x.rows, at: x.at };
+        await computeRecon(); if ($('#rbody')) renderReconBody();
+      }).catch(() => { if ($('#rbody')) $('#rbody').innerHTML = ''; });
+    }
   }
   async function loadReport(file) {
     if (!window.XLSX) { toast('Thư viện Excel chưa tải xong, thử lại sau giây lát', { error: true }); return; }
     $('#rbody').innerHTML = '<div class="boot">Đang đối chiếu…</div>';
     try {
-      const wb = await readFile(file);
-      S.recon = { file: file.name, rep: parseReport(wb.sheets[0].aoa) };
-      slSaveProject(S.recon.rep, file.name).then(r => toast(`Số liệu: đã lưu ${r.n} máy dự án từ file này — tab Số liệu tự trừ khỏi số bán`, { ms: 6000 }))
+      const wb = await readFile(file), neu = parseReport(wb.sheets[0].aoa);
+      const nd = neu.map(r => r.date).filter(Boolean).sort();
+      if (!nd.length) throw new Error('Cột ngày báo số không đọc được ngày nào');
+      // Gộp với dữ liệu đã lưu: file mới thay các ngày nó có, giữ các ngày cũ ngoài khoảng đó
+      let old = null; try { old = await Api.reconGet(); } catch (e) { old = null; }
+      const from = nd[0], to = nd[nd.length - 1], inNew = new Set(neu.map(r => r.imei));
+      const keep = ((old && old.rows) || []).filter(r => !inNew.has(r.imei) && (!r.date || r.date < from || r.date > to));
+      const rows = keep.concat(neu).map(r => { const o = {}; for (const k in r) if (r[k] != null && r[k] !== '') o[k] = r[k]; return o; });
+      const files = ((old && old.files) || []).concat([{ name: file.name, from, to, n: neu.length, at: new Date().toISOString() }]).slice(-30);
+      let saved = true; try { await Api.reconSave(rows, files); } catch (e) { saved = false; toast('Chưa lưu được dữ liệu đối chiếu trên máy chủ: ' + e.message, { error: true, ms: 8000 }); }
+      S.recon = { files, rep: rows, at: saved ? new Date().toISOString() : null };
+      slSaveProject(neu, file.name).then(r => toast(`Số liệu: đã lưu ${r.n} máy dự án từ file này — tab Số liệu tự trừ khỏi số bán`, { ms: 6000 }))
         .catch(e => toast('Chưa lưu được số dự án cho tab Số liệu: ' + e.message, { error: true, ms: 8000 }));
       await computeRecon(); renderReconBody();
     } catch (e) { $('#rbody').innerHTML = ''; fail(new Error('Không đối chiếu được: ' + e.message)); }
@@ -2293,8 +2312,11 @@
     const sec = (kind, cls, icon, title, desc, items, open, action) => `<details class="card" ${open ? 'open' : ''}>
       <summary style="cursor:pointer"><b>${icon} ${title}</b> <span class="pill ${items.length ? cls : 'done'}">${items.length}</span></summary>
       <p class="muted small">${desc}</p>${items.length && action ? `<div style="margin:8px 0">${action}</div>` : ''}${reconTable(items, kind)}</details>`;
-    $('#rbody').innerHTML = `<div class="card"><h3>Kết quả — <span class="muted">${esc(R.file)}</span></h3>
-      <p class="small muted" style="margin-top:0">${R.rep.length} dòng báo cáo · ngày báo số ${fmtDate(R.from)} → ${fmtDate(R.to)}${x.dupRep ? ` · ${x.dupRep} IMEI lặp trong báo cáo` : ''}</p>
+    const lf = (R.files || [])[R.files ? R.files.length - 1 : 0];
+    $('#rbody').innerHTML = `<div class="card"><h3>Kết quả đối chiếu — <span style="color:var(--ok)">đã cập nhật đến ngày ${fmtDate(R.to)}</span></h3>
+      <p class="small muted" style="margin-top:0">${R.rep.length} IMEI báo số · từ ${fmtDate(R.from)} đến <b>${fmtDate(R.to)}</b>${x.dupRep ? ` · ${x.dupRep} IMEI lặp trong báo cáo` : ''}
+        ${lf ? `<br>Lần tải gần nhất: <b>${esc(lf.name)}</b> (${fmtDate(lf.from)} → ${fmtDate(lf.to)}) lúc ${fmtTime(lf.at)}` : ''}${R.files && R.files.length > 1 ? ` · đã gộp ${R.files.length} file` : ''}
+        <br>Dữ liệu được lưu lại — lần sau mở không cần tải lại. Tải file mới thì web gộp thêm (file mới thay các ngày trùng).</p>
       <div class="stats">
         <div class="stat late"><b>${x.miss.length}</b><span>🔴 Tích nhưng báo cáo không có</span></div>
         <div class="stat today"><b>${x.wrong.length}</b><span>🟠 Báo số sai ngày phân công</span></div>
@@ -2302,13 +2324,17 @@
         <div class="stat done"><b>${x.ok.length}</b><span>✅ Khớp</span></div>
       </div>
       ${x.miss.length ? `<div class="alert bad"><span>🚨</span><div><b>${x.miss.length} IMEI đã tích "đã chấm" trên app nhưng KHÔNG có trong báo cáo center</b> — có thể sale tích nhầm hoặc chấm chưa thành công. Kiểm tra ngay!</div></div>` : ''}
-      <div class="row" style="margin-top:12px"><button class="btn primary" id="rexp">Xuất Excel kết quả</button><button class="btn" id="rre">Đối chiếu lại</button></div></div>
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="rexp">Xuất Excel kết quả</button><button class="btn" id="rre">Đối chiếu lại</button><button class="btn danger" id="rclr">Xoá dữ liệu đã lưu</button></div></div>
       ${sec('miss', 'late', '🔴', 'Đã tích chấm trên app nhưng báo cáo KHÔNG có', `IMEI đã tích, ngày phân công hoặc ngày tích nằm trong khoảng ${fmtDate(R.from)} → ${fmtDate(R.to)}, nhưng không có trong file báo cáo. Bỏ tích để IMEI quay lại danh sách cần chấm của sale (bot sẽ nhắc).`, x.miss, true, '<button class="btn danger" id="runmark">Bỏ tích các IMEI này (để sale chấm lại)</button>')}
       ${sec('wrong', 'today', '🟠', 'Báo số không đúng ngày phân công', 'Ngày báo số (Timing Date) trong báo cáo khác ngày chấm được phân công trên app.', x.wrong, true)}
       ${sec('untick', 'next', '🟡', 'Có trong báo cáo nhưng app chưa tích', 'Sale đã báo số nhưng quên tích "đã chấm" trên app.', x.untick, false, '<button class="btn" id="rmark">Đánh dấu đã chấm các IMEI này</button>')}
       ${sec('outside', 'next', '⚪', 'Có trong báo cáo nhưng không được phân công trên app', 'IMEI không có trong danh sách phân công (60 ngày trước → 30 ngày sau khoảng báo cáo).', x.outside, false)}`;
     $('#rre').onclick = async () => { try { await computeRecon(); renderReconBody(); toast('Đã đối chiếu lại'); } catch (e) { fail(e); } };
     $('#rexp').onclick = exportRecon;
+    $('#rclr').onclick = async () => {
+      if (!await confirmBox('Xoá dữ liệu đối chiếu?', 'Xoá toàn bộ dữ liệu báo cáo center đã lưu. Lần sau phải tải lại file.', 'Xoá', true)) return;
+      try { await Api.reconSave([], []); S.recon = null; renderRecon(); toast('Đã xoá dữ liệu đối chiếu'); } catch (e) { fail(e); }
+    };
     if ($('#runmark')) $('#runmark').onclick = async () => {
       if (!await confirmBox('Bỏ tích đã chấm?', `${x.miss.length} IMEI sẽ chuyển về "chưa chấm" để sale chấm lại.`, 'Bỏ tích', true)) return;
       try { await Api.setDone(x.miss.map(i => i.t.id), false); await computeRecon(); renderReconBody(); toast('Đã bỏ tích'); } catch (e) { fail(e); }
