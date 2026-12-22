@@ -371,8 +371,29 @@
             : '<td class="tp-c tp-z">–</td>').join('')}</tr>`;
       }).join('')}</tbody></table></div></div>`;
   }
+  // Chỉ shop có PG: bỏ shop "Không PG", cộng lại dòng tổng của sale & team từ các shop còn lại
+  const tpHasPg = r => r.pg && !/^không\s*pg$/i.test(r.pg.trim());
+  const tpSum = rows => rows.reduce((a, r) => a.map((v, i) => v + (r.c[i] || 0)), Array(TP_BRANDS.length).fill(0));
+  function tpOnlyPg(secs) {
+    const bySale = {};
+    const out = secs.map(s => {
+      if (s.label !== 'Shop') return s;
+      const shops = s.rows.filter(r => r.kind === 'sub' && tpHasPg(r)), head = s.rows.find(r => r.kind === 'team');
+      const sale = (head && head.sale) || (shops[0] && shops[0].sale), c = tpSum(shops);
+      if (sale) bySale[norm(sale)] = { c, n: shops.length };
+      return { ...s, rows: [...(head ? [{ ...head, name: `${sale} (${shops.length} shop có PG)`, c }] : []), ...shops] };
+    });
+    return out.map(s => {
+      if (s.label === 'Shop') return s;
+      const subs = s.rows.filter(r => r.kind === 'sub' && r.sale && bySale[norm(r.sale)]).map(r => ({ ...r, name: `${r.sale} (${bySale[norm(r.sale)].n} shop có PG)`, c: bySale[norm(r.sale)].c }));
+      if (!subs.length) return s;
+      const n = subs.reduce((a, r) => a + bySale[norm(r.sale)].n, 0);
+      return { ...s, rows: s.rows.map(r => r.kind === 'team' ? { ...r, name: r.name.replace(/\(\d+ shop\)/, `(${n} shop có PG)`), c: tpSum(subs) } : r.kind === 'sub' && r.sale && bySale[norm(r.sale)] ? subs.find(x => x.sale === r.sale) : r) };
+    });
+  }
   async function thiPhan() {
     if (S.tpNoApple === undefined) S.tpNoApple = ls.get('tp_noapple') === '1';
+    if (S.tpPg === undefined) S.tpPg = ls.get('tp_pg') === '1';
     let idx, d;
     try {
       idx = await tpGet('index.json');
@@ -384,14 +405,18 @@
     const days = idx.days.slice().sort().reverse(), admin = S.user.role === 'admin';
     const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean);
     let secs = d.sections;
+    const hasPg = secs.some(s => s.rows.some(r => r.pg));
+    if (S.tpPg && hasPg) secs = tpOnlyPg(secs);
     if (!admin) secs = secs.map(s => ({ ...s, rows: s.rows.filter(r => r.sale && me.includes(norm(r.sale))) })).filter(s => s.rows.length);
     $('#mb2').innerHTML = `<div class="card"><div class="row" style="align-items:end">
         <div><label class="f" for="tpd">📈 Số máy & thị phần MWG</label><select id="tpd">${days.map(x => `<option value="${x}" ${x === S.tpDay ? 'selected' : ''}>${esc((idx.labels || {})[x] || 'Ngày ' + tpDay(x))}</option>`).join('')}</select></div></div>
         <label class="small" style="display:inline-flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" class="chk" id="tpna" ${S.tpNoApple ? 'checked' : ''}> <b>Loại Apple</b> (tính thị phần trong nhóm Android)</label>
+        ${hasPg ? `<label class="small" style="display:inline-flex;gap:6px;align-items:center;margin:8px 0 0 14px"><input type="checkbox" class="chk" id="tppg" ${S.tpPg ? 'checked' : ''}> <b>Chỉ shop có PG</b></label>` : ''}
         <p class="muted small" style="margin:8px 0 0">Số lớn = số máy, số nhỏ = thị phần trong dòng. Chữ đậm = hãng dẫn đầu.${admin ? ' Dòng tô hồng = shop từ 5 máy chưa bán OPPO.' : ''}</p></div>
       ${secs.length ? secs.map(tpTable).join('') : `<div class="card"><div class="empty">Ngày này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>`}
       ${admin && d.note ? `<p class="muted small">${esc(d.note)}</p>` : ''}`;
     $('#tpd').onchange = e => { S.tpDay = e.target.value; thiPhan(); };
+    if ($('#tppg')) $('#tppg').onchange = e => { S.tpPg = e.target.checked; ls.set('tp_pg', S.tpPg ? '1' : '0'); thiPhan(); };
     $('#tpna').onchange = e => { S.tpNoApple = e.target.checked; ls.set('tp_noapple', S.tpNoApple ? '1' : '0'); thiPhan(); };
   }
 
