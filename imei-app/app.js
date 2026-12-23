@@ -429,6 +429,8 @@
   const slPct = (a, t) => t ? Math.round(a / t * 100) : 0;
   const slNum = n => (Math.round(n * 10) / 10).toLocaleString('vi-VN');
   const SL_CH = ['TGDĐ', 'ĐMX', 'Viettel', 'FPT', 'CellphoneS'];
+  // Không phải điện thoại (đồng hồ, tai nghe, tablet…) → không cộng vào target máy
+  const SL_NONPHONE = /watch|band|buds|enco|\bpad\b|tablet/i;
   function slBar(a, t, exp, has) {
     const p = t ? a / t : 0, cls = !t || !has ? '' : p >= exp ? 'ok' : p >= exp * 0.85 ? 'warn' : 'bad';
     return `<div class="tgbar ${cls}"><div class="prog tg"><i style="width:${Math.min(100, p * 100).toFixed(1)}%"></i>${t && has ? `<em style="left:${(exp * 100).toFixed(1)}%" title="Tiến độ chuẩn"></em>` : ''}</div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
@@ -528,7 +530,7 @@
       for (let i = 0; i < cnt; i++) {
         let best = null, bs = Infinity;
         for (const x of R) {
-          if (!(x[6] > 0) || !st.includes(x[1])) continue;
+          if (!(x[6] > 0) || !st.includes(x[1]) || SL_NONPHONE.test(x[7] || '')) continue;
           const xm = slModel(x[7]), same = mk && xm && (xm === mk || xm.startsWith(mk) || mk.startsWith(xm));
           const s = Math.abs(day(x[0]) - day(d)) + (same ? 0 : 0.5);
           if (s < bs) { bs = s; best = x; }
@@ -543,7 +545,8 @@
     const shops = (M.shops || []).map(g => Object.assign({}, g, { d: {}, pgn: [] })), by = new Map(shops.map(g => [String(g.store), g]));
     const saleOf = n => (M.sales || []).find(x => norm(x.name) === norm(n));
     const cap = t => t.toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase());
-    for (const [d, sid, st, pg, sl, ch, so] of rows) {
+    for (const [d, sid, st, pg, sl, ch, so, mo] of rows) {
+      if (SL_NONPHONE.test(mo || '')) continue;
       let g = by.get(sid);
       if (!g) {
         const p = String(st).split(' - '), x = saleOf(sl) || {};
@@ -556,6 +559,34 @@
     }
     shops.forEach(g => { if (g.extra) g.pg = g.pgn.length; });
     return Object.assign({}, M, { shops, updated: rows.reduce((a, r) => r[0] > a ? r[0] : a, '') || M.updated });
+  }
+  /* Target sản phẩm riêng (vd OPPO Watch 5): so-lieu/watch5.json
+     { title, match:'regex model', note, shops:[{ch,name,demo,target,store?,key?[],sale?,u?}] } — số bán đếm từ file S.O */
+  const SPCH = { MWG: ['TGDĐ', 'ĐMX', 'TGDD', 'DMX', 'MWG'], FPT: ['FPT'], CellphoneS: ['CELLPHONES', 'CPS'], Viettel: ['VIETTEL', 'VTS'] };
+  function spCard(W, rows, month, admin, mine) {
+    const re = new RegExp(W.match || 'watch', 'i'), sold = new Map(), extra = new Map();
+    const hit = (g, r) => g.store ? String(g.store) === r[1] : (g.key || []).some(k => norm(r[2]).includes(k)) && (SPCH[g.ch] || [g.ch.toUpperCase()]).some(c => norm(r[5]).toUpperCase().includes(norm(c).toUpperCase()));
+    for (const r of rows || []) {
+      if (!re.test(r[7] || '') || !(+r[6])) continue;
+      const g = W.shops.find(x => hit(x, r));
+      if (g) sold.set(g, (sold.get(g) || 0) + +r[6]); else extra.set(r[2], (extra.get(r[2]) || 0) + +r[6]);
+    }
+    let shops = W.shops.map(g => Object.assign({}, g, { sold: sold.get(g) || 0 }));
+    if (!admin) shops = shops.filter(g => mine(g.sale, g.u));
+    if (!shops.length) return '';
+    const T = shops.reduce((a, g) => a + g.target, 0), D = shops.reduce((a, g) => a + g.sold, 0), has = rows && rows.length;
+    const chs = [...new Set(shops.map(g => g.ch))];
+    const bar = (a, t) => `<div class="tgbar ${!has ? '' : a >= t ? 'ok' : ''}"><div class="prog tg"><i style="width:${Math.min(100, t ? a / t * 100 : 0).toFixed(1)}%"></i></div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
+    return `<div class="card"><h3>⌚ ${esc(W.title)}</h3>
+      <p class="muted small" style="margin:0 0 8px">Target <b>${T}</b> máy · ${shops.length} shop · đã bán <b>${has ? D : '—'}</b>${has ? ` (${slPct(D, T)}%)` : ''} · tháng ${month.slice(5)}/${month.slice(0, 4)}.${has ? '' : ' Chưa có file S.O nên chưa tính số bán.'}</p>
+      <div class="tbl-wrap"><table><thead><tr><th>Shop</th><th>Demo</th><th class="num">Target</th><th class="num">Đã bán</th><th>% hoàn thành</th>${admin ? '<th>Sale</th>' : ''}</tr></thead><tbody>
+      ${chs.map(c => { const L = shops.filter(g => g.ch === c), t = L.reduce((a, g) => a + g.target, 0), d = L.reduce((a, g) => a + g.sold, 0);
+        return L.map(g => `<tr><td><b>${esc(g.name)}</b><div class="muted small">${esc(g.ch)}${g.store ? ' · Store ' + esc(g.store) : ''}</div></td><td>${g.demo ? '<span class="pill done">Có demo</span>' : '<span class="pill late">Không demo</span>'}</td><td class="num"><b>${g.target}</b></td><td class="num">${has ? g.sold : '—'}</td><td style="min-width:120px">${bar(g.sold, g.target)}</td>${admin ? `<td class="small">${esc(g.sale || 'Ngoài team')}</td>` : ''}</tr>`).join('')
+          + `<tr class="sl-tot"><td><b>Tổng ${esc(c)} (${L.length} shop)</b></td><td></td><td class="num"><b>${t}</b></td><td class="num"><b>${has ? d : '—'}</b></td><td>${bar(d, t)}</td>${admin ? '<td></td>' : ''}</tr>`; }).join('')}
+      <tr class="sl-tot"><td><b>Tổng ${shops.length} shop</b></td><td></td><td class="num"><b>${T}</b></td><td class="num"><b>${has ? D : '—'}</b></td><td>${bar(D, T)}</td>${admin ? '<td></td>' : ''}</tr>
+      </tbody></table></div>
+      ${admin && extra.size ? `<p class="small" style="color:var(--warn)">Shop ngoài danh sách có bán: ${[...extra].map(([k, v]) => `${esc(k)} (${v})`).join(', ')}</p>` : ''}
+      ${admin && W.note ? `<p class="muted small" style="margin-bottom:0">${esc(W.note)}</p>` : ''}</div>`;
   }
   async function renderSL() {
     if (!$('#slb')) $('#main').innerHTML = '<div id="slb"><div class="boot">Đang tải…</div></div>';
@@ -575,6 +606,7 @@
     S.slLive = S.slLive || {};
     if (S.slLive[M.month] === undefined) { try { S.slLive[M.month] = await Api.slLive(M.month) || null; } catch (e) { S.slLive[M.month] = null; } if (!slLive()) return; }
     const M0 = M, live = S.slLive[M.month];
+    if (S.slW === undefined) { try { S.slW = await slGet('watch5.json'); } catch (e) { S.slW = null; } if (!slLive()) return; }
     // Bỏ số dự án (từ file đối chiếu IMEI) — mặc định bật, nhớ theo máy
     if (S.slProj === undefined) S.slProj = ls.get('sl_proj') !== '0';
     const proj = live && live.rows && live.rows.length && live.proj && live.proj.length && S.slProj ? slDeduct(live.rows, live.proj) : null;
@@ -621,6 +653,7 @@
       <p class="muted small" style="margin:8px 0 0">${has ? `Tiến độ đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.
         ${upd !== newest ? `<br>Số mới nhất có đến ngày <b>${fmtDate(newest)}</b>.` : ''}${at ? `<br>Cập nhật lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${fmtDate(Api.ymd(at)).slice(0, 5)}${live.name ? ` từ file <b>${esc(live.name)}</b>` : ''}.` : ''}${live && live.rows && live.rows.length ? (live.proj && live.proj.length ? `<br><label style="display:inline-flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" class="chk" id="slpj" ${S.slProj ? 'checked' : ''}> <b>Bỏ số dự án</b></label> (theo file Đối chiếu báo cáo ${live.proj_name ? `<b>${esc(live.proj_name)}</b> ` : ''}${live.proj_at ? fmtTime(live.proj_at) : ''})${proj ? ` — đã trừ <b>${proj.cut}</b> máy dự án${proj.miss.length ? ` · <span style="color:var(--warn)">${proj.miss.reduce((a, x) => a + x[1], 0)} máy chưa trừ được (không khớp shop hoặc shop không còn số bán): ${proj.miss.map(([s, c]) => `${esc(s)} (${c})`).join(', ')}</span>` : ''}` : ''}` : admin ? '<br>Chưa trừ số dự án — tải file ở <b>Chấm IMEI → Đối chiếu báo cáo</b>, web tự trừ.' : '') : ''}`
         : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Bấm <b>📤 Cập nhật số</b> để tải file S.O lên.' : ''}`}</p></div>
+      ${S.slW ? spCard(S.slW, live && live.rows, M.month, admin, mine) : ''}
       ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tài khoản đang đăng nhập: <b>${esc(S.user.username)}</b> — chưa có trong bảng target.</span></div></div>` : `
       <div class="stats">
         <div class="stat"><b>${T.target}</b><span>Target máy · ${T.nShop} shop · ${T.pg} PG</span></div>

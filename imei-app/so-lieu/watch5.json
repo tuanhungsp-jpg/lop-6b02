@@ -1,0 +1,218 @@
+{
+ "title": "Target sell-out OPPO Watch 5 – KV Bắc Ninh",
+ "match": "watch\\s*5",
+ "note": "Số bán lấy từ file S.O (dòng có Model chứa “Watch 5”). Shop chưa có Store ID được khớp theo tên.",
+ "shops": [
+  {
+   "ch": "MWG",
+   "name": "TGDĐ 127 Nguyễn Văn Cừ",
+   "demo": true,
+   "target": 6,
+   "store": "12424",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Nam Sơn",
+   "demo": true,
+   "target": 6,
+   "store": "29315",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Mao Trung",
+   "demo": false,
+   "target": 6,
+   "store": "7175",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Xuân Thụ (Đông Ngàn)",
+   "demo": true,
+   "target": 5,
+   "store": "697",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ 33 Trần Đăng Ninh",
+   "demo": true,
+   "target": 5,
+   "store": "30887",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Hữu Lũng",
+   "demo": false,
+   "target": 5,
+   "store": "14333",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Nguyễn Du",
+   "demo": true,
+   "target": 4,
+   "store": "696",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Phương Liễu (KCN Quế Võ)",
+   "demo": false,
+   "target": 4,
+   "store": "25027",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Âu Cơ",
+   "demo": true,
+   "target": 2,
+   "store": "11580",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Thửa 197 Văn Giang",
+   "demo": true,
+   "target": 2,
+   "key": [
+    "vangiang"
+   ]
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Chợ Đường Cái",
+   "demo": true,
+   "target": 2,
+   "key": [
+    "duongcai"
+   ]
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Phố Chờ",
+   "demo": true,
+   "target": 2,
+   "store": "10680",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ Đông Phong",
+   "demo": true,
+   "target": 1,
+   "store": "14142",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen"
+  },
+  {
+   "ch": "MWG",
+   "name": "TGDĐ 320 Trần Hưng Đạo",
+   "demo": true,
+   "target": 1,
+   "store": "10545",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran"
+  },
+  {
+   "ch": "FPT",
+   "name": "FPT 09 Khu Minh Khai",
+   "demo": true,
+   "target": 2,
+   "key": [
+    "09khuminhkhai",
+    "khuminhkhai"
+   ]
+  },
+  {
+   "ch": "FPT",
+   "name": "FPT 83 Phố Thanh Xuân",
+   "demo": true,
+   "target": 1,
+   "key": [
+    "thanhxuan"
+   ]
+  },
+  {
+   "ch": "CellphoneS",
+   "name": "CPS 135 Hùng Vương",
+   "demo": true,
+   "target": 3,
+   "key": [
+    "135hungvuong",
+    "hungvuong"
+   ]
+  },
+  {
+   "ch": "CellphoneS",
+   "name": "CPS 334 Trần Hưng Đạo",
+   "demo": true,
+   "target": 1,
+   "store": "29747",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran"
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS Số 291 - 293 Minh Khai - Từ Sơn",
+   "demo": true,
+   "target": 2,
+   "store": "16300",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen"
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS Khu Độc Lập - Hiệp Hoà",
+   "demo": true,
+   "target": 2,
+   "key": [
+    "hiephoa",
+    "doclap"
+   ]
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS Số 13 Lê Lợi - Đông Kinh",
+   "demo": true,
+   "target": 2,
+   "store": "353",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2"
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS Ngã 4 khu 3 - Quế Võ",
+   "demo": true,
+   "target": 2,
+   "key": [
+    "nga4khu3",
+    "khu3"
+   ]
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS 507 Minh Khai - Chũ",
+   "demo": true,
+   "target": 2,
+   "key": [
+    "507minhkhai"
+   ]
+  }
+ ]
+}
