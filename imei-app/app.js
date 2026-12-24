@@ -579,11 +579,11 @@
     const bar = (a, t) => `<div class="tgbar ${!has ? '' : a >= t ? 'ok' : ''}"><div class="prog tg"><i style="width:${Math.min(100, t ? a / t * 100 : 0).toFixed(1)}%"></i></div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
     return `<div class="card"><h3>⌚ ${esc(W.title)}</h3>
       <p class="muted small" style="margin:0 0 8px">Target <b>${T}</b> máy · ${shops.length} shop · đã bán <b>${has ? D : '—'}</b>${has ? ` (${slPct(D, T)}%)` : ''} · tháng ${month.slice(5)}/${month.slice(0, 4)}.${has ? '' : ' Chưa có file S.O nên chưa tính số bán.'}</p>
-      <div class="tbl-wrap"><table><thead><tr><th>Shop</th><th>Demo</th><th class="num">Target</th><th class="num">Đã bán</th><th>% hoàn thành</th>${admin ? '<th>Sale</th>' : ''}</tr></thead><tbody>
+      <div class="tbl-wrap"><table><thead><tr><th>Shop</th><th class="num">Target</th><th class="num">Đã bán</th><th>%</th></tr></thead><tbody>
       ${chs.map(c => { const L = shops.filter(g => g.ch === c), t = L.reduce((a, g) => a + g.target, 0), d = L.reduce((a, g) => a + g.sold, 0);
-        return L.map(g => `<tr><td><b>${esc(g.name)}</b><div class="muted small">${esc(g.ch)}${g.store ? ' · Store ' + esc(g.store) : ''}</div></td><td>${g.demo ? '<span class="pill done">Có demo</span>' : '<span class="pill late">Không demo</span>'}</td><td class="num"><b>${g.target}</b></td><td class="num">${has ? g.sold : '—'}</td><td style="min-width:120px">${bar(g.sold, g.target)}</td>${admin ? `<td class="small">${esc(g.sale || 'Ngoài team')}</td>` : ''}</tr>`).join('')
-          + `<tr class="sl-tot"><td><b>Tổng ${esc(c)} (${L.length} shop)</b></td><td></td><td class="num"><b>${t}</b></td><td class="num"><b>${has ? d : '—'}</b></td><td>${bar(d, t)}</td>${admin ? '<td></td>' : ''}</tr>`; }).join('')}
-      <tr class="sl-tot"><td><b>Tổng ${shops.length} shop</b></td><td></td><td class="num"><b>${T}</b></td><td class="num"><b>${has ? D : '—'}</b></td><td>${bar(D, T)}</td>${admin ? '<td></td>' : ''}</tr>
+        return L.map(g => `<tr><td><b>${esc(g.name)}</b><div class="small">${g.demo ? '<span style="color:var(--ok)">Có demo</span>' : '<span style="color:var(--danger)">Không demo</span>'}${admin ? ` · <span class="muted">${esc(g.sale || 'Ngoài team')}</span>` : ''}</div></td><td class="num"><b>${g.target}</b></td><td class="num">${has ? g.sold : '—'}</td><td style="min-width:90px">${bar(g.sold, g.target)}</td></tr>`).join('')
+          + `<tr class="sl-tot"><td><b>Tổng ${esc(c)} (${L.length} shop)</b></td><td class="num"><b>${t}</b></td><td class="num"><b>${has ? d : '—'}</b></td><td>${bar(d, t)}</td></tr>`; }).join('')}
+      <tr class="sl-tot"><td><b>Tổng ${shops.length} shop</b></td><td class="num"><b>${T}</b></td><td class="num"><b>${has ? D : '—'}</b></td><td>${bar(D, T)}</td></tr>
       </tbody></table></div>
       ${admin && extra.size ? `<p class="small" style="color:var(--warn)">Shop ngoài danh sách có bán: ${[...extra].map(([k, v]) => `${esc(k)} (${v})`).join(', ')}</p>` : ''}
       ${admin && W.note ? `<p class="muted small" style="margin-bottom:0">${esc(W.note)}</p>` : ''}</div>`;
