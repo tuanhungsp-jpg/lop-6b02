@@ -556,7 +556,7 @@
       }
       g.d[d] = (g.d[d] || 0) + so;
       if (so) g.r.push([d, mo || '(không rõ model)', so]);
-      for (const n of String(pg).split(',')) { const t = n.trim(); if (t && !/^none$/i.test(t) && !g.pgn.includes(cap(t))) g.pgn.push(cap(t)); }
+      for (const n of String(pg).split(',')) { const t = n.trim(); if (t && !/^none$/i.test(t) && !(S.slHide || []).includes(norm(t)) && !g.pgn.includes(cap(t))) g.pgn.push(cap(t)); }
     }
     shops.forEach(g => { if (g.extra) g.pg = g.pgn.length; });
     return Object.assign({}, M, { shops, updated: rows.reduce((a, r) => r[0] > a ? r[0] : a, '') || M.updated });
@@ -617,6 +617,7 @@
     let idx, M;
     try {
       idx = await slGet('index.json');
+      S.slHide = (idx.hidePg || []).map(norm);   // PG ảo: không hiển thị, không tính
       const months = (idx.months || []).slice().sort().reverse();
       if (!months.length) throw new Error('Chưa có số liệu bán hàng.');
       if (!months.includes(S.slMonth)) S.slMonth = months[0];
