@@ -605,10 +605,9 @@
     const by = new Map();
     for (const [d, mo, n] of x.r || []) { const k = String(mo || '(không rõ model)'); const v = by.get(k) || { n: 0, d: {} }; v.n += n; v.d[d] = (v.d[d] || 0) + n; by.set(k, v); }
     const L = [...by].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])), tot = L.reduce((a, [, v]) => a + v.n, 0);
-    const days = v => Object.keys(v.d).sort().map(d => `${fmtDate(d).slice(0, 5)}${v.d[d] !== 1 ? ` (${slNum(v.d[d])})` : ''}`).join(', ');
     modal(`<h3>${esc(x.name || 'Chi tiết')}</h3><p class="muted small" style="margin-top:-4px">Model đã bán${upd ? ` đến hết ngày ${fmtDate(upd)}` : ''} · tổng <b>${slNum(tot)}</b> máy</p>
       <div class="tbl-wrap" style="max-height:60vh;overflow:auto"><table><thead><tr><th>Model</th><th class="num">Số máy</th></tr></thead><tbody>
-      ${L.map(([k, v]) => `<tr><td><b>${esc(k)}</b><div class="muted small">${days(v)}</div></td><td class="num"><b>${slNum(v.n)}</b></td></tr>`).join('') || '<tr><td colspan="2" class="muted">Chưa có số bán.</td></tr>'}
+      ${L.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td class="num"><b>${slNum(v.n)}</b></td></tr>`).join('') || '<tr><td colspan="2" class="muted">Chưa có số bán.</td></tr>'}
       <tr class="sl-tot"><td><b>Tổng</b></td><td class="num"><b>${slNum(tot)}</b></td></tr></tbody></table></div>
       <div class="acts"><button class="btn" data-x>Đóng</button></div>`, (m, close) => { m.querySelector('[data-x]').onclick = close; });
   }
