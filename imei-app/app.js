@@ -563,15 +563,21 @@
   /* Target sản phẩm riêng (vd OPPO Watch 5): so-lieu/watch5.json
      { title, match:'regex model', note, shops:[{ch,name,demo,target,store?,key?[],sale?,u?}] } — số bán đếm từ file S.O */
   const SPCH = { MWG: ['TGDĐ', 'ĐMX', 'TGDD', 'DMX', 'MWG'], FPT: ['FPT'], CellphoneS: ['CELLPHONES', 'CPS'], Viettel: ['VIETTEL', 'VTS'] };
-  function spCard(W, rows, month, admin, mine) {
-    const re = new RegExp(W.match || 'watch', 'i'), sold = new Map(), extra = new Map();
+  // Số bán IoT theo shop (đến hết ngày upd; upd rỗng = cả tháng); last = bán đúng ngày upd
+  function spCalc(W, rows, upd) {
+    const re = new RegExp(W.match || 'watch', 'i'), sold = new Map(), last = new Map(), extra = new Map();
     const hit = (g, r) => g.store ? String(g.store) === r[1] : (g.key || []).some(k => norm(r[2]).includes(k)) && (SPCH[g.ch] || [g.ch.toUpperCase()]).some(c => norm(r[5]).toUpperCase().includes(norm(c).toUpperCase()));
     for (const r of rows || []) {
-      if (!re.test(r[7] || '') || !(+r[6])) continue;
+      if (!re.test(r[7] || '') || !(+r[6]) || (upd && r[0] > upd)) continue;
       const g = W.shops.find(x => hit(x, r));
-      if (g) sold.set(g, (sold.get(g) || 0) + +r[6]); else extra.set(r[2], (extra.get(r[2]) || 0) + +r[6]);
+      if (g) { sold.set(g, (sold.get(g) || 0) + +r[6]); if (r[0] === upd) last.set(g, (last.get(g) || 0) + +r[6]); }
+      else extra.set(r[2], (extra.get(r[2]) || 0) + +r[6]);
     }
-    let shops = W.shops.map(g => Object.assign({}, g, { sold: sold.get(g) || 0 }));
+    return { shops: W.shops.map(g => Object.assign({}, g, { sold: sold.get(g) || 0, last: last.get(g) || 0 })), extra };
+  }
+  function spCard(W, rows, month, admin, mine, upd) {
+    const C = spCalc(W, rows, upd), extra = C.extra;
+    let shops = C.shops;
     if (!admin) shops = shops.filter(g => mine(g.sale, g.u));
     if (!shops.length) return '';
     const T = shops.reduce((a, g) => a + g.target, 0), D = shops.reduce((a, g) => a + g.sold, 0), has = rows && rows.length;
@@ -632,6 +638,13 @@
     let sales = (M.sales || []).map(x => agg(shops.filter(g => x.username ? g.u === x.username : norm(g.sale) === norm(x.name)), { name: x.name, area: x.area, username: x.username }));
     if (!admin) { sales = sales.filter(x => mine(x.name, x.username)); shops = shops.filter(g => mine(g.sale, g.u)); }
     const F = S.slF || (S.slF = { sale: '', ch: '', pg: false });
+    if (F.k === undefined) F.k = ls.get('sl_k') || '';   // '' = cả Phone + IoT · 'phone' · 'iot'
+    const W = S.slW, iotAll = W ? spCalc(W, live && live.rows, has ? upd : '').shops : [];
+    const iotName = W ? (W.short || 'Watch 5') : '';
+    const iotOf = x => { const L = iotAll.filter(g => g.sale && (x.username && g.u ? g.u === x.username : norm(g.sale) === norm(x.name))); return L.length ? { target: L.reduce((a, g) => a + g.target, 0), sold: L.reduce((a, g) => a + g.sold, 0), last: L.reduce((a, g) => a + g.last, 0), n: L.length } : null; };
+    const iotShop = g => iotAll.find(w => w.store && String(w.store) === String(g.store));
+    const kSel = () => W ? `<select id="slk" aria-label="Loại hàng"><option value="">Phone + IoT</option><option value="phone" ${F.k === 'phone' ? 'selected' : ''}>Chỉ Phone</option><option value="iot" ${F.k === 'iot' ? 'selected' : ''}>Chỉ IoT (${esc(iotName)})</option></select>` : '';
+    const kLbl = (t, ic) => `<div class="small" style="color:var(--${ic ? 'info' : 'muted'})">${t}</div>`;
     if (F.sale && !sales.some(x => x.name === F.sale)) F.sale = '';
     const scope = shops.filter(g => (!F.sale || g.sale === F.sale));
     const view = scope.filter(g => (!F.ch || g.ch === F.ch) && (!F.pg || g.pg > 0))
@@ -648,12 +661,13 @@
       <div class="row" style="align-items:end">
         ${has ? `<div><label class="f" for="sld">Tiến độ đến ngày</label><select id="sld">${dayOpts.map(d => `<option value="${d}" ${d === upd ? 'selected' : ''}>${fmtDate(d)}${d === newest ? ' (mới nhất)' : ''}</option>`).join('')}</select></div>` : ''}
         <div><label class="f" for="slm">Tháng</label><select id="slm">${months.map(m => `<option value="${m}" ${m === S.slMonth ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></div>
+        ${W ? `<div><label class="f" for="slk">Loại hàng</label>${kSel()}</div>` : ''}
         ${admin && sales.length > 1 ? `<div><label class="f" for="sls">Sale</label><select id="sls"><option value="">Cả team (${sales.length} sale)</option>${sales.map(x => `<option value="${esc(x.name)}" ${F.sale === x.name ? 'selected' : ''}>${esc(x.name)}${x.area ? ' · ' + esc(x.area) : ''}</option>`).join('')}</select></div>` : ''}
       </div>
       <p class="muted small" style="margin:8px 0 0">${has ? `Tiến độ đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.
         ${upd !== newest ? `<br>Số mới nhất có đến ngày <b>${fmtDate(newest)}</b>.` : ''}${at ? `<br>Cập nhật lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${fmtDate(Api.ymd(at)).slice(0, 5)}${live.name ? ` từ file <b>${esc(live.name)}</b>` : ''}.` : ''}${live && live.rows && live.rows.length ? (live.proj && live.proj.length ? `<br><label style="display:inline-flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" class="chk" id="slpj" ${S.slProj ? 'checked' : ''}> <b>Bỏ số dự án</b></label> (theo file Đối chiếu báo cáo ${live.proj_name ? `<b>${esc(live.proj_name)}</b> ` : ''}${live.proj_at ? fmtTime(live.proj_at) : ''})${proj ? ` — đã trừ <b>${proj.cut}</b> máy dự án${proj.miss.length ? ` · <span style="color:var(--warn)">${proj.miss.reduce((a, x) => a + x[1], 0)} máy chưa trừ được (không khớp shop hoặc shop không còn số bán): ${proj.miss.map(([s, c]) => `${esc(s)} (${c})`).join(', ')}</span>` : ''}` : ''}` : admin ? '<br>Chưa trừ số dự án — tải file ở <b>Chấm IMEI → Đối chiếu báo cáo</b>, web tự trừ.' : '') : ''}`
         : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Bấm <b>📤 Cập nhật số</b> để tải file S.O lên.' : ''}`}</p></div>
-      ${S.slW ? spCard(S.slW, live && live.rows, M.month, admin, mine) : ''}
+      ${S.slW && F.k !== 'phone' ? spCard(S.slW, live && live.rows, M.month, admin, mine, upd) : ''}
       ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tài khoản đang đăng nhập: <b>${esc(S.user.username)}</b> — chưa có trong bảng target.</span></div></div>` : `
       <div class="stats">
         <div class="stat"><b>${T.target}</b><span>Target máy · ${T.nShop} shop · ${T.pg} PG</span></div>
@@ -663,8 +677,12 @@
       </div>
       <div class="card" style="margin-top:12px">${slBar(T.sold, T.target, exp, has)}</div>
       ${sales.length > 1 && !F.sale ? `<div class="card"><h3>Tiến độ theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th>${head}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
-        ${sales.slice().sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target).map(x => `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b><div class="muted small">${[x.username, x.area].filter(Boolean).map(esc).join(' · ')}</div></td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`).join('')}
-        <tr class="sl-tot"><td><b>Cả team</b></td>${cols(T)}<td class="num">${T.nShop}</td><td class="num">${T.pg}</td></tr>
+        ${sales.slice().sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target).map(x => { const io = W && F.k !== 'phone' ? iotOf(x) : null, sub = [x.username, x.area].filter(Boolean).map(esc).join(' · ');
+          return (F.k !== 'iot' ? `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b>${W ? kLbl('📱 Phone') : ''}<div class="muted small">${sub}</div></td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>` : '')
+            + (io ? `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td>${F.k === 'iot' ? `<b>${esc(x.name)}</b>` : ''}${kLbl('⌚ IoT · ' + esc(iotName), 1)}</td>${cols(io)}<td class="num">${io.n}</td><td class="num"></td></tr>` : ''); }).join('')}
+        ${F.k !== 'iot' ? `<tr class="sl-tot"><td><b>Cả team</b>${W ? kLbl('📱 Phone') : ''}</td>${cols(T)}<td class="num">${T.nShop}</td><td class="num">${T.pg}</td></tr>` : ''}
+        ${(() => { if (!W || F.k === 'phone') return ''; const L = sales.map(iotOf).filter(Boolean); if (!L.length) return ''; const io = { target: L.reduce((a, v) => a + v.target, 0), sold: L.reduce((a, v) => a + v.sold, 0), last: L.reduce((a, v) => a + v.last, 0), n: L.reduce((a, v) => a + v.n, 0) };
+          return `<tr class="sl-tot"><td>${F.k === 'iot' ? '<b>Cả team</b>' : ''}${kLbl('⌚ IoT · ' + esc(iotName), 1)}</td>${cols(io)}<td class="num">${io.n}</td><td class="num"></td></tr>`; })()}
       </tbody></table></div>${admin ? '<p class="muted small" style="margin-bottom:0">Bấm vào tên sale để xem shop của sale đó.</p>' : ''}</div>` : ''}
       <div class="card"><h3>Theo kênh${F.sale ? ` · ${esc(F.sale)}` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>Kênh</th>${head}${has ? '<th class="num">Số đến</th>' : ''}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
         ${chans.map(c => { const x = agg(scope.filter(g => g.ch === c)); return `<tr class="click" data-ch="${esc(c)}"><td><b>${esc(c)}</b></td>${cols(x)}${has ? `<td class="num small${x.lastDay && x.lastDay < upd ? '" style="color:var(--warn)' : ''}">${x.lastDay ? fmtDate(x.lastDay).slice(0, 5) : '—'}</td>` : ''}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`; }).join('')}
@@ -673,10 +691,14 @@
         <div class="row" style="align-items:center;margin-bottom:6px">
           <div><select id="slc" aria-label="Kênh"><option value="">Tất cả kênh</option>${chans.map(c => `<option ${F.ch === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
           <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="chk" id="slp" ${F.pg ? 'checked' : ''}> Chỉ shop có PG</label>
-          <span class="muted small">${view.length} shop</span></div>
+          ${W ? kSel().replace('id="slk"', 'id="slk2"') : ''}<span class="muted small">${F.k === 'iot' ? '' : view.length + ' shop'}</span></div>
         <div class="tbl-wrap"><table><thead><tr><th>Shop</th>${head}<th class="num">PG</th><th class="num">Target/PG</th>${admin && !F.sale ? '<th>Sale</th>' : ''}</tr></thead><tbody>
-        ${view.map(g => `<tr><td><b>${esc(g.name)}</b><div class="muted small">${esc(g.ch)}${g.code ? ' ' + esc(g.code) : ''}${g.store ? ' · Store ' + esc(g.store) : ''}${g.extra ? ' · <span style="color:var(--warn)">chưa có target</span>' : ''}</div>${g.pgn && g.pgn.length ? `<div class="small" style="color:var(--info)">👤 ${g.pgn.map(esc).join(', ')}</div>` : ''}</td>${cols(g)}
-          <td class="num">${g.pg ? `<span class="pill ${g.pg > 1 ? 'next' : 'done'}">${g.pg} PG</span>` : '<span class="muted small">—</span>'}</td><td class="num">${g.pg ? slNum(g.target / g.pg) : ''}</td>${admin && !F.sale ? `<td class="small">${esc(g.sale)}</td>` : ''}</tr>`).join('')}
+        ${F.k === 'iot' ? iotAll.filter(w => (admin || mine(w.sale, w.u)) && (!F.sale || w.sale === F.sale) && (!F.ch || (SPCH[w.ch] || [w.ch]).includes(F.ch.toUpperCase()) || w.ch === F.ch))
+            .sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target)
+            .map(w => `<tr><td><b>${esc(w.name)}</b>${kLbl('⌚ IoT · ' + esc(iotName) + (w.demo ? ' · có demo' : ' · không demo'), 1)}${w.store ? `<div class="muted small">Store ${esc(w.store)}</div>` : ''}</td>${cols(w)}<td class="num"></td><td class="num"></td>${admin && !F.sale ? `<td class="small">${esc(w.sale || 'Ngoài team')}</td>` : ''}</tr>`).join('') :
+        view.map(g => { const io = W && !F.k ? iotShop(g) : null; return `<tr><td><b>${esc(g.name)}</b>${io ? kLbl('📱 Phone') : ''}<div class="muted small">${esc(g.ch)}${g.code ? ' ' + esc(g.code) : ''}${g.store ? ' · Store ' + esc(g.store) : ''}${g.extra ? ' · <span style="color:var(--warn)">chưa có target</span>' : ''}</div>${g.pgn && g.pgn.length ? `<div class="small" style="color:var(--info)">👤 ${g.pgn.map(esc).join(', ')}</div>` : ''}</td>${cols(g)}
+          <td class="num">${g.pg ? `<span class="pill ${g.pg > 1 ? 'next' : 'done'}">${g.pg} PG</span>` : '<span class="muted small">—</span>'}</td><td class="num">${g.pg ? slNum(g.target / g.pg) : ''}</td>${admin && !F.sale ? `<td class="small">${esc(g.sale)}</td>` : ''}</tr>`
+          + (io ? `<tr><td>${kLbl('⌚ IoT · ' + esc(iotName) + (io.demo ? ' · có demo' : ' · không demo'), 1)}</td>${cols(io)}<td class="num"></td><td class="num"></td>${admin && !F.sale ? '<td></td>' : ''}</tr>` : ''); }).join('')}
         </tbody></table></div></div>
       ${has ? `<div class="card"><h3>Bán theo ngày</h3><div class="tbl-wrap"><table class="sl-days"><thead><tr><th>Shop</th>${days.map(d => `<th class="num">${+d.slice(8)}</th>`).join('')}<th class="num">Tổng</th></tr></thead><tbody>
         ${view.map(g => `<tr><td>${esc(g.name)}</td>${days.map(d => { const v = +(g.d || {})[d] || 0; return `<td class="num${v ? '' : ' muted'}">${v || '·'}</td>`; }).join('')}<td class="num"><b>${g.sold}</b></td></tr>`).join('')}
@@ -703,6 +725,7 @@
     }
     if ($('#sls')) $('#sls').onchange = e => { F.sale = e.target.value; renderSL(); };
     if ($('#slc')) $('#slc').onchange = e => { F.ch = e.target.value; renderSL(); };
+    ['#slk', '#slk2'].forEach(id => { if ($(id)) $(id).onchange = e => { F.k = e.target.value; ls.set('sl_k', F.k); renderSL(); }; });
     if ($('#slp')) $('#slp').onchange = e => { F.pg = e.target.checked; renderSL(); };
     if (admin) $$('#slb tr[data-sale]').forEach(r => r.onclick = () => { F.sale = r.dataset.sale; F.ch = ''; renderSL(); });
     $$('#slb tr[data-ch]').forEach(r => r.onclick = () => { F.ch = F.ch === r.dataset.ch ? '' : r.dataset.ch; renderSL(); setTimeout(() => $('#slc') && $('#slc').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); });
