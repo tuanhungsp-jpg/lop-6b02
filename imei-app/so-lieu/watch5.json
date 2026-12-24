@@ -1,7 +1,7 @@
 {
  "title": "Target sell-out OPPO Watch 5 – Team Trần Tuấn Hưng",
  "match": "watch\\s*5",
- "note": "Số bán lấy từ file S.O (dòng có Model chứa “Watch 5”). Shop chưa có Store ID được khớp theo tên.",
+ "note": "Số bán lấy từ file S.O (dòng có Model chứa “Watch 5”). Shop có bán Watch 5 nhưng không có trong bảng target được thêm vào với target 1.",
  "shops": [
   {
    "ch": "MWG",
