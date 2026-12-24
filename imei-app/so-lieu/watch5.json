@@ -1,5 +1,5 @@
 {
- "title": "Target sell-out OPPO Watch 5 – KV Bắc Ninh",
+ "title": "Target sell-out OPPO Watch 5 – Team Trần Tuấn Hưng",
  "match": "watch\\s*5",
  "note": "Số bán lấy từ file S.O (dòng có Model chứa “Watch 5”). Shop chưa có Store ID được khớp theo tên.",
  "shops": [
@@ -86,24 +86,6 @@
   },
   {
    "ch": "MWG",
-   "name": "TGDĐ Thửa 197 Văn Giang",
-   "demo": true,
-   "target": 2,
-   "key": [
-    "vangiang"
-   ]
-  },
-  {
-   "ch": "MWG",
-   "name": "TGDĐ Chợ Đường Cái",
-   "demo": true,
-   "target": 2,
-   "key": [
-    "duongcai"
-   ]
-  },
-  {
-   "ch": "MWG",
    "name": "TGDĐ Phố Chờ",
    "demo": true,
    "target": 2,
@@ -130,35 +112,6 @@
    "u": "linh.tran"
   },
   {
-   "ch": "FPT",
-   "name": "FPT 09 Khu Minh Khai",
-   "demo": true,
-   "target": 2,
-   "key": [
-    "09khuminhkhai",
-    "khuminhkhai"
-   ]
-  },
-  {
-   "ch": "FPT",
-   "name": "FPT 83 Phố Thanh Xuân",
-   "demo": true,
-   "target": 1,
-   "key": [
-    "thanhxuan"
-   ]
-  },
-  {
-   "ch": "CellphoneS",
-   "name": "CPS 135 Hùng Vương",
-   "demo": true,
-   "target": 3,
-   "key": [
-    "135hungvuong",
-    "hungvuong"
-   ]
-  },
-  {
    "ch": "CellphoneS",
    "name": "CPS 334 Trần Hưng Đạo",
    "demo": true,
@@ -178,41 +131,12 @@
   },
   {
    "ch": "Viettel",
-   "name": "VTS Khu Độc Lập - Hiệp Hoà",
-   "demo": true,
-   "target": 2,
-   "key": [
-    "hiephoa",
-    "doclap"
-   ]
-  },
-  {
-   "ch": "Viettel",
    "name": "VTS Số 13 Lê Lợi - Đông Kinh",
    "demo": true,
    "target": 2,
    "store": "353",
    "sale": "Nguyễn Thế Anh",
    "u": "theanh.nguyen2"
-  },
-  {
-   "ch": "Viettel",
-   "name": "VTS Ngã 4 khu 3 - Quế Võ",
-   "demo": true,
-   "target": 2,
-   "key": [
-    "nga4khu3",
-    "khu3"
-   ]
-  },
-  {
-   "ch": "Viettel",
-   "name": "VTS 507 Minh Khai - Chũ",
-   "demo": true,
-   "target": 2,
-   "key": [
-    "507minhkhai"
-   ]
   }
  ]
 }
