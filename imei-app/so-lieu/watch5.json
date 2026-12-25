@@ -383,29 +383,11 @@
   },
   {
    "ch": "FPT",
-   "name": "FPT BNH 2 Nguyễn Văn Cừ",
-   "target": 1,
-   "store": "24625",
-   "sale": "Trần Thị Linh",
-   "u": "linh.tran",
-   "add": true
-  },
-  {
-   "ch": "FPT",
    "name": "FPT BNH 394 Âu Cơ - Thuận Thành",
    "target": 1,
    "store": "22449",
    "sale": "Trần Thị Linh",
    "u": "linh.tran",
-   "add": true
-  },
-  {
-   "ch": "Viettel",
-   "name": "VTS QL 1A, Khối 8 (Ngã tư Mỹ Sơn)- Lạng Sơn",
-   "target": 1,
-   "store": "31666",
-   "sale": "Nguyễn Thế Anh",
-   "u": "theanh.nguyen2",
    "add": true
   }
  ]

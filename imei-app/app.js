@@ -584,7 +584,7 @@
     return shops;
   }
   const spWho = (g, admin) => `👤 ${g.pgn && g.pgn.length ? esc(g.pgn.join(', ')) : '<span class="muted">Không PG</span>'}${admin ? ` · <span class="muted">Sale ${esc(g.sale || '—')}</span>` : ''}`;
-  const spTag = g => g.extra ? '<span style="color:var(--warn)">Ngoài target</span>' : g.add ? '<span style="color:var(--info)">Target bổ sung · shop có PG</span>' : g.demo ? '<span style="color:var(--ok)">Có demo</span>' : '<span style="color:var(--danger)">Không demo</span>';
+  const spTag = g => g.extra ? '<span style="color:var(--warn)">Ngoài target</span>' : g.add ? '' : g.demo ? '<span style="color:var(--ok)">Có demo</span>' : '<span style="color:var(--danger)">Không demo</span>';
   function spCard(W, all, month, admin, mine, has, sales) {
     let shops = all.slice();
     if (!admin) shops = shops.filter(g => mine(g.sale, g.u));
