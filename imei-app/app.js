@@ -585,15 +585,24 @@
   }
   const spWho = (g, admin) => `👤 ${g.pgn && g.pgn.length ? esc(g.pgn.join(', ')) : '<span class="muted">Không PG</span>'}${admin ? ` · <span class="muted">Sale ${esc(g.sale || '—')}</span>` : ''}`;
   const spTag = g => g.extra ? '<span style="color:var(--warn)">Ngoài target</span>' : g.demo ? '<span style="color:var(--ok)">Có demo</span>' : '<span style="color:var(--danger)">Không demo</span>';
-  function spCard(W, all, month, admin, mine, has) {
+  function spCard(W, all, month, admin, mine, has, sales) {
     let shops = all.slice();
     if (!admin) shops = shops.filter(g => mine(g.sale, g.u));
     if (!shops.length) return '';
+    // Lọc riêng của bảng IoT: theo sale, theo tỉnh (tỉnh = khu vực của sale phụ trách)
+    const area = g => ((sales || []).find(x => (x.username && g.u ? x.username === g.u : norm(x.name) === norm(g.sale))) || {}).area || '';
+    const P = S.spF || (S.spF = { sale: '', tinh: '' });
+    const sl = [...new Set(shops.map(g => g.sale).filter(Boolean))].sort(), tl = [...new Set(shops.map(area).filter(Boolean))].sort();
+    if (!sl.includes(P.sale)) P.sale = ''; if (!tl.includes(P.tinh)) P.tinh = '';
+    const filt = admin && (sl.length > 1 || tl.length > 1) ? `<div class="row" style="align-items:end;margin-bottom:8px">
+        ${tl.length > 1 ? `<div><label class="f" for="spt">Tỉnh</label><select id="spt"><option value="">Tất cả tỉnh</option>${tl.map(t => `<option ${P.tinh === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>` : ''}
+        ${sl.length > 1 ? `<div><label class="f" for="sps">Sale</label><select id="sps"><option value="">Tất cả sale</option>${sl.map(t => `<option ${P.sale === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>` : ''}</div>` : '';
+    shops = shops.filter(g => (!P.sale || g.sale === P.sale) && (!P.tinh || area(g) === P.tinh));
     shops.sort((a, b) => (!!a.extra - !!b.extra) || b.target - a.target || b.sold - a.sold);
     const T = shops.reduce((a, g) => a + g.target, 0), D = shops.reduce((a, g) => a + g.sold, 0), nx = shops.filter(g => g.extra).length;
     const bar = (a, t) => `<div class="tgbar ${!has ? '' : a >= t ? 'ok' : ''}"><div class="prog tg"><i style="width:${Math.min(100, t ? a / t * 100 : 0).toFixed(1)}%"></i></div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
-    return `<div class="card"><h3>⌚ ${esc(W.title)}</h3>
-      <p class="muted small" style="margin:0 0 8px">Target <b>${T}</b> máy · ${shops.length} shop${nx ? ` (${nx} shop ngoài target, tính target 1)` : ''} · đã bán <b>${has ? D : '—'}</b>${has ? ` (${slPct(D, T)}%)` : ''} · tháng ${month.slice(5)}/${month.slice(0, 4)}.${has ? '' : ' Chưa có file S.O nên chưa tính số bán.'}</p>
+    return `<div class="card"><h3>⌚ ${esc(W.title)}</h3>${filt}
+      <p class="muted small" style="margin:0 0 8px">${P.sale || P.tinh ? `<b>${esc([P.tinh, P.sale].filter(Boolean).join(' · '))}</b> · ` : ''}Target <b>${T}</b> máy · ${shops.length} shop${nx ? ` (${nx} shop ngoài target, tính target 1)` : ''} · đã bán <b>${has ? D : '—'}</b>${has ? ` (${slPct(D, T)}%)` : ''} · tháng ${month.slice(5)}/${month.slice(0, 4)}.${has ? '' : ' Chưa có file S.O nên chưa tính số bán.'}</p>
       <div class="tbl-wrap"><table><thead><tr><th>Shop</th><th class="num">Target</th><th class="num">Đã bán</th><th>%</th></tr></thead><tbody>
       ${shops.map(g => `<tr><td><b>${esc(g.name)}</b><div class="small">${spTag(g)}</div><div class="small" style="color:var(--info)">${spWho(g, admin)}</div></td><td class="num"><b>${g.target}</b></td><td class="num">${has ? g.sold : '—'}</td><td style="min-width:64px">${bar(g.sold, g.target)}</td></tr>`).join('')}
       <tr class="sl-tot"><td><b>Tổng ${shops.length} shop</b></td><td class="num"><b>${T}</b></td><td class="num"><b>${has ? D : '—'}</b></td><td>${bar(D, T)}</td></tr>
@@ -686,7 +695,7 @@
       <p class="muted small" style="margin:8px 0 0">${has ? `Tiến độ đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.
         ${upd !== newest ? `<br>Số mới nhất có đến ngày <b>${fmtDate(newest)}</b>.` : ''}${at ? `<br>Cập nhật lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${fmtDate(Api.ymd(at)).slice(0, 5)}${live.name ? ` từ file <b>${esc(live.name)}</b>` : ''}.` : ''}${live && live.rows && live.rows.length ? (live.proj && live.proj.length ? `<br><label style="display:inline-flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" class="chk" id="slpj" ${S.slProj ? 'checked' : ''}> <b>Bỏ số dự án</b></label> (theo file Đối chiếu báo cáo ${live.proj_name ? `<b>${esc(live.proj_name)}</b> ` : ''}${live.proj_at ? fmtTime(live.proj_at) : ''})${proj ? ` — đã trừ <b>${proj.cut}</b> máy dự án${proj.miss.length ? ` · <span style="color:var(--warn)">${proj.miss.reduce((a, x) => a + x[1], 0)} máy chưa trừ được (không khớp shop hoặc shop không còn số bán): ${proj.miss.map(([s, c]) => `${esc(s)} (${c})`).join(', ')}</span>` : ''}` : ''}` : admin ? '<br>Chưa trừ số dự án — tải file ở <b>Chấm IMEI → Đối chiếu báo cáo</b>, web tự trừ.' : '') : ''}`
         : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Bấm <b>📤 Cập nhật số</b> để tải file S.O lên.' : ''}`}</p></div>
-      ${S.slW && F.k !== 'phone' ? spCard(S.slW, iotAll, M.month, admin, mine, has) : ''}
+      ${S.slW && F.k !== 'phone' ? spCard(S.slW, iotAll, M.month, admin, mine, has, M.sales) : ''}
       ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tài khoản đang đăng nhập: <b>${esc(S.user.username)}</b> — chưa có trong bảng target.</span></div></div>` : `
       <div class="stats">
         <div class="stat"><b>${T.target}</b><span>Target máy · ${T.nShop} shop · ${T.pg} PG</span></div>
@@ -745,6 +754,8 @@
     if ($('#sls')) $('#sls').onchange = e => { F.sale = e.target.value; renderSL(); };
     if ($('#slc')) $('#slc').onchange = e => { F.ch = e.target.value; renderSL(); };
     ['#slk', '#slk2'].forEach(id => { if ($(id)) $(id).onchange = e => { F.k = e.target.value; ls.set('sl_k', F.k); renderSL(); }; });
+    if ($('#sps')) $('#sps').onchange = e => { S.spF.sale = e.target.value; renderSL(); };
+    if ($('#spt')) $('#spt').onchange = e => { S.spF.tinh = e.target.value; renderSL(); };
     $$('#slb a.slmo').forEach(a => a.onclick = e => { e.preventDefault(); e.stopPropagation(); slModels(MO[+a.dataset.i], upd); });
     if ($('#slp')) $('#slp').onchange = e => { F.pg = e.target.checked; renderSL(); };
     if (admin) $$('#slb tr[data-sale]').forEach(r => r.onclick = () => { F.sale = r.dataset.sale; F.ch = ''; renderSL(); });
