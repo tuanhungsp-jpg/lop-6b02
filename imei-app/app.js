@@ -70,6 +70,54 @@
     setTimeout(() => el.remove(), o.ms || (o.action ? 5000 : 3000));
   }
   const fail = e => toast(e && e.message ? e.message : String(e), { error: true, ms: 5000 });
+  /* Nút "📋 Copy ảnh" trên mỗi bảng: chụp cả bảng (kể cả phần phải cuộn) → chép ảnh vào bộ nhớ tạm để dán vào Zalo */
+  let h2cP = null;
+  const loadH2C = () => h2cP || (h2cP = new Promise((ok, no) => {
+    if (window.html2canvas) return ok(window.html2canvas);
+    const sc = document.createElement('script'); sc.src = 'vendor/html2canvas.min.js';
+    sc.onload = () => ok(window.html2canvas); sc.onerror = () => { h2cP = null; no(new Error('Không tải được công cụ chụp ảnh')); };
+    document.head.appendChild(sc);
+  }));
+  async function shotCard(card, btn) {
+    const old = btn.textContent; btn.disabled = true; btn.textContent = 'Đang chụp…';
+    try {
+      const h2c = await loadH2C();
+      const id = 'shot' + Date.now(); card.dataset.shot = id;
+      const bg = getComputedStyle(card).backgroundColor || '#fff';
+      const make = async () => {
+        const cv = await h2c(card, { scale: 2, backgroundColor: bg, logging: false, windowWidth: Math.max(document.documentElement.clientWidth, card.scrollWidth + 80, ...[...card.querySelectorAll('table')].map(t => t.scrollWidth + 80)),
+          onclone: doc => {
+            const c = doc.querySelector(`[data-shot="${id}"]`); if (!c) return;
+            c.style.width = 'max-content'; c.style.maxWidth = 'none'; c.style.margin = '0';
+            c.querySelectorAll('.tbl-wrap').forEach(w => { w.style.overflow = 'visible'; w.style.maxHeight = 'none'; });
+            c.querySelectorAll('.shotbtn, input[type=file]').forEach(x => x.remove());
+          } });
+        return new Promise(ok => cv.toBlob(ok, 'image/png'));
+      };
+      let done = false;
+      if (navigator.clipboard && window.ClipboardItem) {
+        try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': make() })]); done = true; } catch (e) { /* trình duyệt không cho chép ảnh → hiện ảnh để bấm giữ */ }
+      }
+      if (done) toast('📋 Đã copy ảnh bảng — mở Zalo và dán (giữ ô chat → Dán / Ctrl+V)', { ms: 5000 });
+      else {
+        const url = URL.createObjectURL(await make());
+        modal(`<h3>Ảnh bảng</h3><p class="muted small">Máy này không cho copy tự động: <b>bấm giữ vào ảnh → Sao chép ảnh</b> (máy tính: chuột phải → Sao chép hình ảnh).</p><div style="max-height:65vh;overflow:auto"><img src="${url}" style="max-width:100%;display:block"></div><div class="acts"><button class="btn" data-x>Đóng</button></div>`,
+          (m, close) => { m.querySelector('[data-x]').onclick = () => { URL.revokeObjectURL(url); close(); }; });
+      }
+      delete card.dataset.shot;
+    } catch (e) { fail(e); }
+    btn.disabled = false; btn.textContent = old;
+  }
+  function shotBtns(root) {
+    if (!root) return;
+    root.querySelectorAll('.card').forEach(card => {
+      const h = card.querySelector(':scope > h3, :scope > .sl-top > h3'); if (!h || !card.querySelector('table') || card.querySelector(':scope .shotbtn')) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn shotbtn'; b.textContent = '📋 Copy ảnh';
+      b.style.cssText = 'float:right;padding:4px 10px;font-size:13px;margin:-4px 0 4px 8px';
+      b.onclick = e => { e.stopPropagation(); shotCard(card, b); };
+      card.insertBefore(b, card.firstChild);
+    });
+  }
   function modal(html, onMount) {
     const bg = document.createElement('div');
     bg.className = 'modal-bg';
@@ -415,6 +463,7 @@
         <p class="muted small" style="margin:8px 0 0">Số lớn = số máy, số nhỏ = thị phần trong dòng. Chữ đậm = hãng dẫn đầu.${admin ? ' Dòng tô hồng = shop từ 5 máy chưa bán OPPO.' : ''}</p></div>
       ${secs.length ? secs.map(tpTable).join('') : `<div class="card"><div class="empty">Ngày này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>`}
       ${admin && d.note ? `<p class="muted small">${esc(d.note)}</p>` : ''}`;
+    shotBtns($('#mb2'));
     $('#tpd').onchange = e => { S.tpDay = e.target.value; thiPhan(); };
     if ($('#tppg')) $('#tppg').onchange = e => { S.tpPg = e.target.checked; ls.set('tp_pg', S.tpPg ? '1' : '0'); thiPhan(); };
     $('#tpna').onchange = e => { S.tpNoApple = e.target.checked; ls.set('tp_noapple', S.tpNoApple ? '1' : '0'); thiPhan(); };
@@ -747,6 +796,7 @@
         <tr class="sl-tot"><td><b>Tổng</b></td>${days.map(d => `<td class="num"><b>${view.reduce((a, g) => a + (+(g.d || {})[d] || 0), 0)}</b></td>`).join('')}<td class="num"><b>${view.reduce((a, g) => a + g.sold, 0)}</b></td></tr>
       </tbody></table></div></div>` : ''}`}
       ${M.note ? `<p class="muted small">${esc(M.note)}</p>` : ''}`;
+    shotBtns($('#slb'));
     $('#slm').onchange = e => { S.slMonth = e.target.value; renderSL(); };
     if ($('#sld')) $('#sld').onchange = e => { S.slDay = e.target.value; renderSL(); };
     if ($('#slpj')) $('#slpj').onchange = e => { S.slProj = e.target.checked; ls.set('sl_proj', S.slProj ? '1' : '0'); renderSL(); };
