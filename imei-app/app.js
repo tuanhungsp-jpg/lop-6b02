@@ -734,13 +734,13 @@
           <div><select id="slc" aria-label="Kênh"><option value="">Tất cả kênh</option>${chans.map(c => `<option ${F.ch === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
           <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="chk" id="slp" ${F.pg ? 'checked' : ''}> Chỉ shop có PG</label>
           ${W ? kSel().replace('id="slk"', 'id="slk2"') : ''}<span class="muted small">${F.k === 'iot' ? '' : view.length + ' shop'}</span></div>
-        <div class="tbl-wrap"><table><thead><tr><th>Shop</th>${head}<th class="num">PG</th><th class="num">Target/PG</th>${admin && !F.sale ? '<th>Sale</th>' : ''}</tr></thead><tbody>
+        <div class="tbl-wrap"><table><thead><tr><th>Shop</th>${head}${admin && !F.sale ? '<th>Sale</th>' : ''}</tr></thead><tbody>
         ${F.k === 'iot' ? iotAll.filter(w => (admin || mine(w.sale, w.u)) && (!F.sale || w.sale === F.sale) && (!F.ch || (SPCH[w.ch] || [w.ch]).includes(F.ch.toUpperCase()) || w.ch === F.ch))
             .sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target)
-            .map(w => `<tr><td><b>${esc(w.name)}</b>${kLbl('⌚ IoT · ' + esc(iotName), 1)}<div class="small">${spTag(w)}</div><div class="small" style="color:var(--info)">${spWho(w, false)}</div></td>${cols(w)}<td class="num"></td><td class="num"></td>${admin && !F.sale ? `<td class="small">${esc(w.sale || 'Ngoài team')}</td>` : ''}</tr>`).join('') :
+            .map(w => `<tr><td><b>${esc(w.name)}</b>${kLbl('⌚ IoT · ' + esc(iotName), 1)}<div class="small">${spTag(w)}</div><div class="small" style="color:var(--info)">${spWho(w, false)}</div></td>${cols(w)}${admin && !F.sale ? `<td class="small">${esc(w.sale || 'Ngoài team')}</td>` : ''}</tr>`).join('') :
         view.map(g => { const io = W && !F.k ? iotShop(g) : null; return `<tr><td><b>${esc(g.name)}</b>${io ? kLbl('📱 Phone') : ''}<div class="muted small">${esc(g.ch)}${g.code ? ' ' + esc(g.code) : ''}${g.store ? ' · Store ' + esc(g.store) : ''}${g.extra ? ' · <span style="color:var(--warn)">chưa có target</span>' : ''}</div>${g.pgn && g.pgn.length ? `<div class="small" style="color:var(--info)">👤 ${g.pgn.map(esc).join(', ')}</div>` : ''}</td>${cols(g)}
-          <td class="num">${g.pg ? `<span class="pill ${g.pg > 1 ? 'next' : 'done'}">${g.pg} PG</span>` : '<span class="muted small">—</span>'}</td><td class="num">${g.pg ? slNum(g.target / g.pg) : ''}</td>${admin && !F.sale ? `<td class="small">${esc(g.sale)}</td>` : ''}</tr>`
-          + (io ? `<tr><td>${kLbl('⌚ IoT · ' + esc(iotName), 1)}<div class="small">${spTag(io)}</div></td>${cols(io)}<td class="num"></td><td class="num"></td>${admin && !F.sale ? '<td></td>' : ''}</tr>` : ''); }).join('')}
+          ${admin && !F.sale ? `<td class="small">${esc(g.sale)}</td>` : ''}</tr>`
+          + (io ? `<tr><td>${kLbl('⌚ IoT · ' + esc(iotName), 1)}<div class="small">${spTag(io)}</div></td>${cols(io)}${admin && !F.sale ? '<td></td>' : ''}</tr>` : ''); }).join('')}
         </tbody></table></div></div>
       ${has ? `<div class="card"><h3>Bán theo ngày</h3><div class="tbl-wrap"><table class="sl-days"><thead><tr><th>Shop</th>${days.map(d => `<th class="num">${+d.slice(8)}</th>`).join('')}<th class="num">Tổng</th></tr></thead><tbody>
         ${view.map(g => `<tr><td>${esc(g.name)}</td>${days.map(d => { const v = +(g.d || {})[d] || 0; return `<td class="num${v ? '' : ' muted'}">${v || '·'}</td>`; }).join('')}<td class="num"><b>${g.sold}</b></td></tr>`).join('')}
