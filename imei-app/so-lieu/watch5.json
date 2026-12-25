@@ -137,6 +137,276 @@
    "store": "353",
    "sale": "Nguyễn Thế Anh",
    "u": "theanh.nguyen2"
+  },
+  {
+   "ch": "TGDĐ",
+   "name": "TGDĐ 143 Nguyễn Đình Lộc (Đồng Đăng)",
+   "target": 1,
+   "store": "13246",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "TGDĐ",
+   "name": "TGDĐ 263 Quốc Lộ 4B (Lộc Bình)",
+   "target": 1,
+   "store": "14028",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "TGDĐ",
+   "name": "TGDĐ Thất Khê",
+   "target": 1,
+   "store": "18722",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "TGDĐ",
+   "name": "TGDĐ Lê Hồng Phong (Bắc Sơn)",
+   "target": 1,
+   "store": "16956",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "TGDĐ",
+   "name": "TGDĐ 64 Đại Huế (Đồng Mỏ)",
+   "target": 1,
+   "store": "14066",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "TGDĐ",
+   "name": "TGDĐ Ngô Quyền",
+   "target": 1,
+   "store": "10494",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "ĐMX",
+   "name": "ĐMX Na Sầm",
+   "target": 1,
+   "store": "17256",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "ĐMX",
+   "name": "ĐMX Hữu Lũng",
+   "target": 1,
+   "store": "18507",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "ĐMX",
+   "name": "ĐMX Bình Gia",
+   "target": 1,
+   "store": "24694",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "ĐMX",
+   "name": "ĐMX 29 Trần Đăng Ninh",
+   "target": 1,
+   "store": "31663",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "ĐMX",
+   "name": "ĐMX Cao Lộc",
+   "target": 1,
+   "store": "21771",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "FPT",
+   "name": "FPT LSN Khu Hòa Bình - Lộc Bình",
+   "target": 1,
+   "store": "23724",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "FPT",
+   "name": "FPT LSN 50 Trần Phú",
+   "target": 1,
+   "store": "20673",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "CellphoneS",
+   "name": "CPS 9 Trần Đăng Ninh, Vĩnh Trại, TP.Lạng Sơn",
+   "target": 1,
+   "store": "32480",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
+  },
+  {
+   "ch": "TGDĐ",
+   "name": "TGDĐ Đại Đồng",
+   "target": 1,
+   "store": "30470",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen",
+   "add": true
+  },
+  {
+   "ch": "ĐMX",
+   "name": "ĐMX Mao Dộc (Phượng Mao)",
+   "target": 1,
+   "store": "24183",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen",
+   "add": true
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS Phố Mới 03, Quế Võ",
+   "target": 1,
+   "store": "989",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen",
+   "add": true
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS 196 Trần Phú, Từ Sơn",
+   "target": 1,
+   "store": "339",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen",
+   "add": true
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS Đông Phong 01, Yên Phong",
+   "target": 1,
+   "store": "17716",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen",
+   "add": true
+  },
+  {
+   "ch": "FPT",
+   "name": "FPT BNH-HNI 142 Khu 1",
+   "target": 1,
+   "store": "11366",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen",
+   "add": true
+  },
+  {
+   "ch": "CellphoneS",
+   "name": "CPS 242 Trần Phú, Bắc Ninh",
+   "target": 1,
+   "store": "32867",
+   "sale": "Nguyễn Thạc Tùng",
+   "u": "thactung.nguyen",
+   "add": true
+  },
+  {
+   "ch": "TGDĐ",
+   "name": "TGDĐ 360 Lý Thường Kiệt",
+   "target": 1,
+   "store": "15811",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran",
+   "add": true
+  },
+  {
+   "ch": "TGDĐ",
+   "name": "TGDĐ Nguyễn Đăng Đạo",
+   "target": 1,
+   "store": "30303",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran",
+   "add": true
+  },
+  {
+   "ch": "ĐMX",
+   "name": "ĐMX Thị Trấn Thứa",
+   "target": 1,
+   "store": "12808",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran",
+   "add": true
+  },
+  {
+   "ch": "ĐMX",
+   "name": "ĐMX Ngã Tư Đông Côi",
+   "target": 1,
+   "store": "18643",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran",
+   "add": true
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS Hồ 02, Thuận Thành",
+   "target": 1,
+   "store": "7559",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran",
+   "add": true
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS 298 Trần Hưng Đạo, Bắc Ninh",
+   "target": 1,
+   "store": "338",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran",
+   "add": true
+  },
+  {
+   "ch": "FPT",
+   "name": "FPT BNH 2 Nguyễn Văn Cừ",
+   "target": 1,
+   "store": "24625",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran",
+   "add": true
+  },
+  {
+   "ch": "FPT",
+   "name": "FPT BNH 394 Âu Cơ - Thuận Thành",
+   "target": 1,
+   "store": "22449",
+   "sale": "Trần Thị Linh",
+   "u": "linh.tran",
+   "add": true
+  },
+  {
+   "ch": "Viettel",
+   "name": "VTS QL 1A, Khối 8 (Ngã tư Mỹ Sơn)- Lạng Sơn",
+   "target": 1,
+   "store": "31666",
+   "sale": "Nguyễn Thế Anh",
+   "u": "theanh.nguyen2",
+   "add": true
   }
  ]
 }
