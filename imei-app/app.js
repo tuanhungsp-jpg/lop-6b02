@@ -470,13 +470,22 @@
     for (const m in by) by[m].forEach(x => { x[3] = x[3].join(', '); x[6] = Math.round(x[6] * 100) / 100; });
     return by;
   }
+  const slAddM = (m, k) => { const [y, mo] = m.split('-').map(Number), d = new Date(y, mo - 1 + k, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+  // Số bán điện thoại cả tháng theo Store ID (đã trừ dự án nếu bật) — để so sánh tháng trước
+  function slHist(lv) {
+    const m = new Map(); if (!lv || !lv.rows || !lv.rows.length) return null;
+    const rows = lv.proj && lv.proj.length && S.slProj ? slDeduct(lv.rows, lv.proj).rows : lv.rows;
+    for (const r of rows) if (!SL_NONPHONE.test(r[7] || '')) m.set(r[1], (m.get(r[1]) || 0) + (+r[6] || 0));
+    return m;
+  }
   async function slUploadFile(file, M0, months) {
     if (!window.XLSX) throw new Error('Thư viện Excel chưa tải xong, thử lại sau giây lát');
     const wb = await readFile(file);
     let by = null, err = null;
     for (const sh of wb.sheets) { try { by = slParse(sh.aoa, M0.month); if (Object.keys(by).length) break; } catch (e) { err = e; } }
     if (!by || !Object.keys(by).length) throw err || new Error('File không có dòng bán nào');
-    const ok = Object.keys(by).filter(m => months.includes(m)).sort();
+    const top = months.slice().sort().pop(), lo = slAddM(top, -6);
+    const ok = Object.keys(by).filter(m => months.includes(m) || (m < top && m >= lo)).sort();
     if (!ok.length) throw new Error(`File là số tháng ${Object.keys(by).map(m => m.slice(5) + '/' + m.slice(0, 4)).join(', ')} — chưa có target tháng này. Anh gửi target vào chat để Claude thêm.`);
     const res = [];
     for (const m of ok) { await Api.slUpload(m, by[m], file.name); res.push([m, by[m].length]); S.slLive[m] = undefined; }
@@ -639,12 +648,15 @@
     S.slLive = S.slLive || {};
     if (S.slLive[M.month] === undefined) { try { S.slLive[M.month] = await Api.slLive(M.month) || null; } catch (e) { S.slLive[M.month] = null; } if (!slLive()) return; }
     const M0 = M, live = S.slLive[M.month];
+    const HM = [slAddM(M.month, -1), slAddM(M.month, -2)];
+    for (const hm of HM) if (S.slLive[hm] === undefined) { try { S.slLive[hm] = await Api.slLive(hm) || null; } catch (e) { S.slLive[hm] = null; } if (!slLive()) return; }
     if (S.slW === undefined) { try { S.slW = await slGet('watch5.json'); } catch (e) { S.slW = null; } if (!slLive()) return; }
     // Bỏ số dự án (từ file đối chiếu IMEI) — mặc định bật, nhớ theo máy
     if (S.slProj === undefined) S.slProj = ls.get('sl_proj') !== '0';
     const proj = live && live.rows && live.rows.length && live.proj && live.proj.length && S.slProj ? slDeduct(live.rows, live.proj) : null;
     if (live && live.rows && live.rows.length) M = slApply(M0, proj ? proj.rows : live.rows);
     const admin = S.user.role === 'admin', months = idx.months.slice().sort().reverse();
+    const H = HM.map(hm => slHist(S.slLive[hm]));
     // Khớp sale theo tên đăng nhập (giống Chấm IMEI); file cũ chưa có tên đăng nhập thì khớp theo họ tên
     const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean), mine = (n, u) => u ? u === S.user.username : me.includes(norm(n));
     const [y, mo] = M.month.split('-').map(Number), nDays = new Date(y, mo, 0).getDate();
@@ -657,9 +669,10 @@
     const days = []; for (let i = 1; i <= el; i++) days.push(`${M.month}-${pad(i)}`);
     let shops = (M.shops || []).map(g => {
       const en = Object.entries(g.d || {}).filter(([k, v]) => has && k <= upd && +v);
-      return Object.assign({}, g, { r: (g.r || []).filter(x => has && x[0] <= upd), sold: en.reduce((a, [, v]) => a + (+v || 0), 0), last: has ? +(g.d || {})[upd] || 0 : 0, lastDay: en.map(([k]) => k).sort().pop() || '' });
+      return Object.assign({}, g, { h1: H[0] ? H[0].get(String(g.store)) || 0 : 0, h2: H[1] ? H[1].get(String(g.store)) || 0 : 0, r: (g.r || []).filter(x => has && x[0] <= upd), sold: en.reduce((a, [, v]) => a + (+v || 0), 0), last: has ? +(g.d || {})[upd] || 0 : 0, lastDay: en.map(([k]) => k).sort().pop() || '' });
     });
     const agg = (list, extra) => Object.assign({ target: list.reduce((a, g) => a + (+g.target || 0), 0), sold: list.reduce((a, g) => a + g.sold, 0), last: list.reduce((a, g) => a + g.last, 0),
+      h1: list.reduce((a, g) => a + (g.h1 || 0), 0), h2: list.reduce((a, g) => a + (g.h2 || 0), 0),
       lastDay: list.reduce((a, g) => g.lastDay > a ? g.lastDay : a, ''),
       nShop: list.filter(g => g.target).length, pg: list.reduce((a, g) => a + (+g.pg || 0), 0), r: list.flatMap(g => g.r || []) }, extra);
     let sales = (M.sales || []).map(x => agg(shops.filter(g => x.username ? g.u === x.username : norm(g.sale) === norm(x.name)), { name: x.name, area: x.area, username: x.username }));
@@ -668,7 +681,8 @@
     if (F.k === undefined) F.k = ls.get('sl_k') || '';   // '' = cả Phone + IoT · 'phone' · 'iot'
     const W = S.slW, iotAll = W ? spCalc(W, live && live.rows, has ? upd : '', (M.shops || []).map(g => g.pgn && g.pgn.length ? g : Object.assign({}, g, { pgn: ((M0.shops || []).find(x => String(x.store) === String(g.store)) || {}).pgn || [] }))) : [];
     const iotName = W ? (W.short || 'Watch 5') : '';
-    const iotOf = x => { const L = iotAll.filter(g => g.sale && (x.username && g.u ? g.u === x.username : norm(g.sale) === norm(x.name))); return L.length ? { target: L.reduce((a, g) => a + g.target, 0), sold: L.reduce((a, g) => a + g.sold, 0), last: L.reduce((a, g) => a + g.last, 0), n: L.length, r: L.flatMap(g => g.r || []), name: x.name + ' · ' + iotName } : null; };
+    if (W) HM.forEach((hm, i) => { const lv = S.slLive[hm]; if (!lv || !lv.rows) return; const C = spCalc(W, lv.rows, '', M.shops); iotAll.forEach(g => { const x = C.find(c => (c.store || c.name) === (g.store || g.name)); g['h' + (i + 1)] = x ? x.sold : 0; }); });
+    const iotOf = x => { const L = iotAll.filter(g => g.sale && (x.username && g.u ? g.u === x.username : norm(g.sale) === norm(x.name))); return L.length ? { target: L.reduce((a, g) => a + g.target, 0), sold: L.reduce((a, g) => a + g.sold, 0), last: L.reduce((a, g) => a + g.last, 0), h1: L.reduce((a, g) => a + (g.h1 || 0), 0), h2: L.reduce((a, g) => a + (g.h2 || 0), 0), n: L.length, r: L.flatMap(g => g.r || []), name: x.name + ' · ' + iotName } : null; };
     const iotShop = g => iotAll.find(w => w.store && String(w.store) === String(g.store));
     const kSel = () => W ? `<select id="slk" aria-label="Loại hàng"><option value="">Phone + IoT</option><option value="phone" ${F.k === 'phone' ? 'selected' : ''}>Chỉ Phone</option><option value="iot" ${F.k === 'iot' ? 'selected' : ''}>Chỉ IoT (${esc(iotName)})</option></select>` : '';
     const kLbl = (t, ic) => `<div class="small" style="color:var(--${ic ? 'info' : 'muted'})">${t}</div>`;
@@ -681,8 +695,8 @@
     const need = x => x.target > x.sold ? slNum((x.target - x.sold) / (left || 1)) : '✔';
     const dd = has ? fmtDate(upd).slice(0, 5) : '';
     const MO = [], moReg = x => MO.push(x) - 1;
-    const cols = x => `<td style="min-width:130px">${slBar(x.sold, x.target, exp, has)}</td><td class="num"><b>${x.r && x.r.length ? `<a href="#" class="slmo" data-i="${moReg(x)}" title="Xem model đã bán">${x.sold}</a>` : x.sold}</b>/${x.target || '—'}</td>${has ? `<td class="num">${x.last}</td>` : ''}<td class="num">${x.target ? need(x) : ''}</td>`;
-    const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th>${has ? `<th class="num">Ngày ${dd}</th>` : ''}<th class="num">Cần/ngày</th>`;
+    const cols = x => `<td style="min-width:130px">${slBar(x.sold, x.target, exp, has)}</td><td class="num"><b>${x.r && x.r.length ? `<a href="#" class="slmo" data-i="${moReg(x)}" title="Xem model đã bán">${x.sold}</a>` : x.sold}</b>/${x.target || '—'}</td><td class="num">${H[0] ? slNum(x.h1 || 0) : '—'}</td><td class="num">${H[1] ? slNum(x.h2 || 0) : '—'}</td>`;
+    const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th><th class="num" title="Số bán cả tháng ${+HM[0].slice(5)}">T${+HM[0].slice(5)}</th><th class="num" title="Số bán cả tháng ${+HM[1].slice(5)}">T${+HM[1].slice(5)}</th>`;
     const at = live && live.at ? new Date(live.at) : null;
     $('#slb').innerHTML = `<div class="card"><div class="sl-top"><h3 style="margin:0">📊 Bán hàng & tiến độ target</h3>
         ${admin ? `<button class="btn primary" id="slu">📤 Cập nhật số</button><input type="file" id="slfi" accept=".xlsx,.xls,.csv" class="hide">` : ''}</div>
@@ -709,7 +723,7 @@
           return (F.k !== 'iot' ? `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b>${W ? kLbl('📱 Phone') : ''}<div class="muted small">${sub}</div></td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>` : '')
             + (io ? `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td>${F.k === 'iot' ? `<b>${esc(x.name)}</b>` : ''}${kLbl('⌚ IoT · ' + esc(iotName), 1)}</td>${cols(io)}<td class="num">${io.n}</td><td class="num"></td></tr>` : ''); }).join('')}
         ${F.k !== 'iot' ? `<tr class="sl-tot"><td><b>Cả team</b>${W ? kLbl('📱 Phone') : ''}</td>${cols(T)}<td class="num">${T.nShop}</td><td class="num">${T.pg}</td></tr>` : ''}
-        ${(() => { if (!W || F.k === 'phone') return ''; const L = sales.map(iotOf).filter(Boolean); if (!L.length) return ''; const io = { target: L.reduce((a, v) => a + v.target, 0), sold: L.reduce((a, v) => a + v.sold, 0), last: L.reduce((a, v) => a + v.last, 0), n: L.reduce((a, v) => a + v.n, 0), r: L.flatMap(v => v.r), name: 'Cả team · ' + iotName };
+        ${(() => { if (!W || F.k === 'phone') return ''; const L = sales.map(iotOf).filter(Boolean); if (!L.length) return ''; const io = { target: L.reduce((a, v) => a + v.target, 0), sold: L.reduce((a, v) => a + v.sold, 0), last: L.reduce((a, v) => a + v.last, 0), n: L.reduce((a, v) => a + v.n, 0), h1: L.reduce((a, v) => a + v.h1, 0), h2: L.reduce((a, v) => a + v.h2, 0), r: L.flatMap(v => v.r), name: 'Cả team · ' + iotName };
           return `<tr class="sl-tot"><td>${F.k === 'iot' ? '<b>Cả team</b>' : ''}${kLbl('⌚ IoT · ' + esc(iotName), 1)}</td>${cols(io)}<td class="num">${io.n}</td><td class="num"></td></tr>`; })()}
       </tbody></table></div>${admin ? '<p class="muted small" style="margin-bottom:0">Bấm vào tên sale để xem shop của sale đó.</p>' : ''}</div>` : ''}
       <div class="card"><h3>Theo kênh${F.sale ? ` · ${esc(F.sale)}` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>Kênh</th>${head}${has ? '<th class="num">Số đến</th>' : ''}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
@@ -744,9 +758,10 @@
         const b = $('#slu'); b.disabled = true; b.textContent = 'Đang tải lên…';
         try {
           const r = await slUploadFile(f, M0, months);
-          if (!r.some(([m]) => m === S.slMonth)) S.slMonth = r[r.length - 1][0];
+          const rm = r.filter(([m]) => months.includes(m));
+          if (rm.length && !rm.some(([m]) => m === S.slMonth)) S.slMonth = rm[rm.length - 1][0];
           S.slDay = null; S.slDayFor = '';
-          toast(`Đã cập nhật số bán ${r.map(([m, n]) => `tháng ${m.slice(5)}/${m.slice(0, 4)} (${n} dòng)`).join(', ')}`, { ms: 6000 });
+          toast(`Đã cập nhật số bán ${r.map(([m, n]) => `tháng ${m.slice(5)}/${m.slice(0, 4)} (${n} dòng)`).join(', ')}${rm.length ? '' : ' — số tháng cũ dùng để so sánh ở cột T' + +r[r.length - 1][0].slice(5)}`, { ms: 6000 });
           renderSL();
         } catch (e) { b.disabled = false; b.textContent = '📤 Cập nhật số'; fail(e); }
       };
