@@ -521,10 +521,11 @@
   }
   const slAddM = (m, k) => { const [y, mo] = m.split('-').map(Number), d = new Date(y, mo - 1 + k, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
   // Số bán điện thoại cả tháng theo Store ID (đã trừ dự án nếu bật) — để so sánh tháng trước
-  function slHist(lv) {
+  // day: chỉ cộng từ ngày 1 đến ngày `day` của tháng đó (so sánh cùng kỳ)
+  function slHist(lv, day) {
     const m = new Map(); if (!lv || !lv.rows || !lv.rows.length) return null;
     const rows = lv.proj && lv.proj.length && S.slProj ? slDeduct(lv.rows, lv.proj).rows : lv.rows;
-    for (const r of rows) if (!SL_NONPHONE.test(r[7] || '')) m.set(r[1], (m.get(r[1]) || 0) + (+r[6] || 0));
+    for (const r of rows) if (!SL_NONPHONE.test(r[7] || '') && (!day || +String(r[0]).slice(8, 10) <= day)) m.set(r[1], (m.get(r[1]) || 0) + (+r[6] || 0));
     return m;
   }
   async function slUploadFile(file, M0, months) {
@@ -731,7 +732,6 @@
     const proj = live && live.rows && live.rows.length && live.proj && live.proj.length && S.slProj ? slDeduct(live.rows, live.proj) : null;
     if (live && live.rows && live.rows.length) M = slApply(M0, proj ? proj.rows : live.rows);
     const admin = S.user.role === 'admin', months = idx.months.slice().sort().reverse();
-    const H = HM.map(hm => slHist(S.slLive[hm]));
     // Khớp sale theo tên đăng nhập (giống Chấm IMEI); file cũ chưa có tên đăng nhập thì khớp theo họ tên
     const me = [norm(S.user.full_name), norm(S.user.username)].filter(Boolean), mine = (n, u) => u ? u === S.user.username : me.includes(norm(n));
     const [y, mo] = M.month.split('-').map(Number), nDays = new Date(y, mo, 0).getDate();
@@ -740,6 +740,8 @@
     const dayOpts = []; if (has) for (let i = +newest.slice(8, 10); i >= 1; i--) dayOpts.push(`${M.month}-${pad(i)}`);
     if (S.slDayFor !== M.month + '|' + newest || !dayOpts.includes(S.slDay)) { S.slDay = newest; S.slDayFor = M.month + '|' + newest; }
     const upd = has ? S.slDay : null;
+    const ckDay = upd && upd.slice(0, 7) === M.month ? +upd.slice(8, 10) : 0;   // cùng kỳ: 01 → ngày đang xem
+    const H = HM.map(hm => slHist(S.slLive[hm], ckDay));
     const el = !has ? 0 : upd.slice(0, 7) === M.month ? +upd.slice(8, 10) : nDays, exp = el / nDays, left = nDays - el;
     const days = []; for (let i = 1; i <= el; i++) days.push(`${M.month}-${pad(i)}`);
     let shops = (M.shops || []).map(g => {
@@ -756,7 +758,7 @@
     if (F.k === undefined) F.k = ls.get('sl_k') || '';   // '' = cả Phone + IoT · 'phone' · 'iot'
     const W = S.slW, iotAll = W ? spCalc(W, live && live.rows, has ? upd : '', (M.shops || []).map(g => g.pgn && g.pgn.length ? g : Object.assign({}, g, { pgn: ((M0.shops || []).find(x => String(x.store) === String(g.store)) || {}).pgn || [] }))) : [];
     const iotName = W ? (W.short || 'Watch 5') : '';
-    if (W) HM.forEach((hm, i) => { const lv = S.slLive[hm]; if (!lv || !lv.rows) return; const C = spCalc(W, lv.rows, '', M.shops); iotAll.forEach(g => { const x = C.find(c => (c.store || c.name) === (g.store || g.name)); g['h' + (i + 1)] = x ? x.sold : 0; }); });
+    if (W) HM.forEach((hm, i) => { const lv = S.slLive[hm]; if (!lv || !lv.rows) return; const C = spCalc(W, lv.rows.filter(r => !ckDay || +String(r[0]).slice(8, 10) <= ckDay), '', M.shops); iotAll.forEach(g => { const x = C.find(c => (c.store || c.name) === (g.store || g.name)); g['h' + (i + 1)] = x ? x.sold : 0; }); });
     const iotOf = x => { const L = iotAll.filter(g => g.sale && (x.username && g.u ? g.u === x.username : norm(g.sale) === norm(x.name))); return L.length ? { target: L.reduce((a, g) => a + g.target, 0), sold: L.reduce((a, g) => a + g.sold, 0), last: L.reduce((a, g) => a + g.last, 0), h1: L.reduce((a, g) => a + (g.h1 || 0), 0), h2: L.reduce((a, g) => a + (g.h2 || 0), 0), n: L.length, r: L.flatMap(g => g.r || []), name: x.name + ' · ' + iotName } : null; };
     const iotShop = g => iotAll.find(w => w.store && String(w.store) === String(g.store));
     const kSel = () => W ? `<select id="slk" aria-label="Loại hàng"><option value="">Phone + IoT</option><option value="phone" ${F.k === 'phone' ? 'selected' : ''}>Chỉ Phone</option><option value="iot" ${F.k === 'iot' ? 'selected' : ''}>Chỉ IoT (${esc(iotName)})</option></select>` : '';
@@ -771,7 +773,7 @@
     const dd = has ? fmtDate(upd).slice(0, 5) : '';
     const MO = [], moReg = x => MO.push(x) - 1;
     const cols = x => `<td style="min-width:130px">${slBar(x.sold, x.target, exp, has)}</td><td class="num"><b>${x.r && x.r.length ? `<a href="#" class="slmo" data-i="${moReg(x)}" title="Xem model đã bán">${x.sold}</a>` : x.sold}</b>/${x.target || '—'}</td><td class="num">${H[0] ? slNum(x.h1 || 0) : '—'}</td><td class="num">${H[1] ? slNum(x.h2 || 0) : '—'}</td>`;
-    const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th><th class="num" title="Số bán cả tháng ${+HM[0].slice(5)}">T${+HM[0].slice(5)}</th><th class="num" title="Số bán cả tháng ${+HM[1].slice(5)}">T${+HM[1].slice(5)}</th>`;
+    const head = `<th>% hoàn thành</th><th class="num">Bán/Target</th>${HM.map(hm => `<th class="num" title="Số bán cùng kỳ tháng ${+hm.slice(5)}${ckDay ? ` (01–${pad(ckDay)}/${hm.slice(5)})` : ''}">T${+hm.slice(5)}${ckDay ? `<br><small>01–${pad(ckDay)}</small>` : ''}</th>`).join('')}`;
     const at = live && live.at ? new Date(live.at) : null;
     $('#slb').innerHTML = `<div class="card"><div class="sl-top"><h3 style="margin:0">📊 Bán hàng & tiến độ target</h3>
         ${admin ? `<button class="btn primary" id="slu">📤 Cập nhật số</button><input type="file" id="slfi" accept=".xlsx,.xls,.csv" class="hide">` : ''}</div>
