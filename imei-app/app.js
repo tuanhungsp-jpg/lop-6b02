@@ -649,18 +649,23 @@
     if (!shops.length) return '';
     // Lọc riêng của bảng IoT: theo sale, theo tỉnh (tỉnh = khu vực của sale phụ trách)
     const area = g => ((sales || []).find(x => (x.username && g.u ? x.username === g.u : norm(x.name) === norm(g.sale))) || {}).area || '';
-    const P = S.spF || (S.spF = { sale: '', tinh: '' });
+    const P = S.spF || (S.spF = { sale: '', tinh: '', load: '' });
+    // Shop load hàng = shop trong bảng target gốc (có/không demo); shop bổ sung & phát sinh S.O = chưa load
+    const isLoad = g => !g.add && !g.extra, LD = { load: ['Shop load hàng', isLoad], demo: ['Load hàng · có demo', g => isLoad(g) && g.demo], nodemo: ['Load hàng · không demo', g => isLoad(g) && !g.demo], noload: ['Shop chưa load hàng', g => !isLoad(g)] };
     const sl = [...new Set(shops.map(g => g.sale).filter(Boolean))].sort(), tl = [...new Set(shops.map(area).filter(Boolean))].sort();
     if (!sl.includes(P.sale)) P.sale = ''; if (!tl.includes(P.tinh)) P.tinh = '';
-    const filt = admin && (sl.length > 1 || tl.length > 1) ? `<div class="row" style="align-items:end;margin-bottom:8px">
-        ${tl.length > 1 ? `<div><label class="f" for="spt">Tỉnh</label><select id="spt"><option value="">Tất cả tỉnh</option>${tl.map(t => `<option ${P.tinh === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>` : ''}
-        ${sl.length > 1 ? `<div><label class="f" for="sps">Sale</label><select id="sps"><option value="">Tất cả sale</option>${sl.map(t => `<option ${P.sale === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>` : ''}</div>` : '';
-    shops = shops.filter(g => (!P.sale || g.sale === P.sale) && (!P.tinh || area(g) === P.tinh));
+    const st = shops.filter(g => (!P.sale || g.sale === P.sale) && (!P.tinh || area(g) === P.tinh)), nOf = f => st.filter(f).length;
+    const filt = admin || shops.length > 1 ? `<div class="row" style="align-items:end;margin-bottom:8px">
+        <div><label class="f" for="spl">Hàng</label><select id="spl"><option value="">Tất cả shop (${st.length})</option>${Object.entries(LD).map(([k, [t, f]]) => `<option value="${k}" ${P.load === k ? 'selected' : ''}>${t} (${nOf(f)})</option>`).join('')}</select></div>
+        ${admin && tl.length > 1 ? `<div><label class="f" for="spt">Tỉnh</label><select id="spt"><option value="">Tất cả tỉnh</option>${tl.map(t => `<option ${P.tinh === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>` : ''}
+        ${admin && sl.length > 1 ? `<div><label class="f" for="sps">Sale</label><select id="sps"><option value="">Tất cả sale</option>${sl.map(t => `<option ${P.sale === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>` : ''}</div>` : '';
+    if (P.load && !LD[P.load]) P.load = '';
+    shops = shops.filter(g => (!P.sale || g.sale === P.sale) && (!P.tinh || area(g) === P.tinh) && (!P.load || LD[P.load][1](g)));
     shops.sort((a, b) => (!!a.extra - !!b.extra) || b.target - a.target || b.sold - a.sold);
     const T = shops.reduce((a, g) => a + g.target, 0), D = shops.reduce((a, g) => a + g.sold, 0), nx = shops.filter(g => g.extra).length;
     const bar = (a, t) => `<div class="tgbar ${!has ? '' : a >= t ? 'ok' : ''}"><div class="prog tg"><i style="width:${Math.min(100, t ? a / t * 100 : 0).toFixed(1)}%"></i></div><b>${t ? slPct(a, t) + '%' : '—'}</b></div>`;
     return `<div class="card"><h3>⌚ ${esc(W.title)}</h3>${filt}
-      <p class="muted small" style="margin:0 0 8px">${P.sale || P.tinh ? `<b>${esc([P.tinh, P.sale].filter(Boolean).join(' · '))}</b> · ` : ''}Target <b>${T}</b> máy · ${shops.length} shop${nx ? ` (${nx} shop ngoài target, tính target 1)` : ''} · đã bán <b>${has ? D : '—'}</b>${has ? ` (${slPct(D, T)}%)` : ''} · tháng ${month.slice(5)}/${month.slice(0, 4)}.${has ? '' : ' Chưa có file S.O nên chưa tính số bán.'}</p>
+      <p class="muted small" style="margin:0 0 8px">${P.sale || P.tinh || P.load ? `<b>${esc([P.load && LD[P.load][0], P.tinh, P.sale].filter(Boolean).join(' · '))}</b> · ` : ''}Target <b>${T}</b> máy · ${shops.length} shop${nx ? ` (${nx} shop ngoài target, tính target 1)` : ''} · đã bán <b>${has ? D : '—'}</b>${has ? ` (${slPct(D, T)}%)` : ''} · tháng ${month.slice(5)}/${month.slice(0, 4)}.${has ? '' : ' Chưa có file S.O nên chưa tính số bán.'}</p>
       <div class="tbl-wrap"><table><thead><tr><th>Shop</th><th class="num">Target</th><th class="num">Đã bán</th><th>%</th></tr></thead><tbody>
       ${shops.map(g => `<tr><td><b>${esc(g.name)}</b><div class="small">${spTag(g)}</div><div class="small" style="color:var(--info)">${spWho(g, admin)}</div></td><td class="num"><b>${g.target}</b></td><td class="num">${has ? g.sold : '—'}</td><td style="min-width:64px">${bar(g.sold, g.target)}</td></tr>`).join('')}
       <tr class="sl-tot"><td><b>Tổng ${shops.length} shop</b></td><td class="num"><b>${T}</b></td><td class="num"><b>${has ? D : '—'}</b></td><td>${bar(D, T)}</td></tr>
@@ -820,6 +825,7 @@
     if ($('#slc')) $('#slc').onchange = e => { F.ch = e.target.value; renderSL(); };
     ['#slk', '#slk2'].forEach(id => { if ($(id)) $(id).onchange = e => { F.k = e.target.value; ls.set('sl_k', F.k); renderSL(); }; });
     if ($('#sps')) $('#sps').onchange = e => { S.spF.sale = e.target.value; renderSL(); };
+    if ($('#spl')) $('#spl').onchange = e => { S.spF.load = e.target.value; renderSL(); };
     if ($('#spt')) $('#spt').onchange = e => { S.spF.tinh = e.target.value; renderSL(); };
     $$('#slb a.slmo').forEach(a => a.onclick = e => { e.preventDefault(); e.stopPropagation(); slModels(MO[+a.dataset.i], upd); });
     if ($('#slp')) $('#slp').onchange = e => { F.pg = e.target.checked; renderSL(); };
