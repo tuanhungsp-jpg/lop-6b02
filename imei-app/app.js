@@ -765,7 +765,14 @@
     const kLbl = (t, ic) => `<div class="small" style="color:var(--${ic ? 'info' : 'muted'})">${t}</div>`;
     if (F.sale && !sales.some(x => x.name === F.sale)) F.sale = '';
     const scope = shops.filter(g => (!F.sale || g.sale === F.sale));
-    const view = scope.filter(g => (!F.ch || g.ch === F.ch) && (!F.pg || g.pg > 0))
+    // Lọc riêng bảng shop: tỉnh (= khu vực của sale phụ trách) và sale
+    const saleArea = g => ((M.sales || []).find(x => (x.username && g.u ? x.username === g.u : norm(x.name) === norm(g.sale))) || {}).area || '';
+    const tinhs = [...new Set(scope.map(saleArea).filter(Boolean))].sort();
+    if (F.tinh && !tinhs.includes(F.tinh)) F.tinh = '';
+    const ssales = [...new Set(scope.filter(g => !F.tinh || saleArea(g) === F.tinh).map(g => g.sale).filter(Boolean))].sort();
+    if (F.ss && (F.sale || !ssales.includes(F.ss))) F.ss = '';
+    const inSF = g => (!F.tinh || saleArea(g) === F.tinh) && (!F.ss || g.sale === F.ss);
+    const view = scope.filter(g => inSF(g) && (!F.ch || g.ch === F.ch) && (!F.pg || g.pg > 0))
       .sort((a, b) => has ? (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target : b.target - a.target);
     const T = agg(scope, { name: F.sale || 'Cả team' });
     const chans = SL_CH.filter(c => scope.some(g => g.ch === c)).concat([...new Set(scope.map(g => g.ch))].filter(c => !SL_CH.includes(c)));
@@ -806,18 +813,21 @@
       <div class="card"><h3>Theo kênh${F.sale ? ` · ${esc(F.sale)}` : ''}</h3><div class="tbl-wrap"><table><thead><tr><th>Kênh</th>${head}${has ? '<th class="num">Số đến</th>' : ''}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
         ${chans.map(c => { const x = agg(scope.filter(g => g.ch === c), { name: 'Kênh ' + c }); return `<tr class="click" data-ch="${esc(c)}"><td><b>${esc(c)}</b></td>${cols(x)}${has ? `<td class="num small${x.lastDay && x.lastDay < upd ? '" style="color:var(--warn)' : ''}">${x.lastDay ? fmtDate(x.lastDay).slice(0, 5) : '—'}</td>` : ''}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>`; }).join('')}
       </tbody></table></div>${has ? '<p class="muted small" style="margin-bottom:0">Số đến = ngày cuối có số bán của kênh (chữ cam: chưa có số đến ngày đang xem, vd MWG đổ số theo tuần).</p>' : ''}</div>
-      <div class="card"><h3>Tiến độ theo Shop · PG</h3>
+      <div class="card"><h3>Tiến độ theo Shop · PG${F.tinh || F.ss ? ` · ${esc([F.tinh, F.ss].filter(Boolean).join(' · '))}` : ''}</h3>
         <div class="row" style="align-items:center;margin-bottom:6px">
+          ${admin && tinhs.length > 1 ? `<div><select id="slt" aria-label="Tỉnh"><option value="">Tất cả tỉnh</option>${tinhs.map(t => `<option ${F.tinh === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>` : ''}
+          ${admin && !F.sale && ssales.length > 1 ? `<div><select id="slss" aria-label="Sale"><option value="">Tất cả sale</option>${ssales.map(t => `<option ${F.ss === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>` : ''}
           <div><select id="slc" aria-label="Kênh"><option value="">Tất cả kênh</option>${chans.map(c => `<option ${F.ch === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
           <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="chk" id="slp" ${F.pg ? 'checked' : ''}> Chỉ shop có PG</label>
           ${W ? kSel().replace('id="slk"', 'id="slk2"') : ''}<span class="muted small">${F.k === 'iot' ? '' : view.length + ' shop'}</span></div>
         <div class="tbl-wrap"><table><thead><tr><th>Shop</th>${head}${admin && !F.sale ? '<th>Sale</th>' : ''}</tr></thead><tbody>
-        ${F.k === 'iot' ? iotAll.filter(w => (admin || mine(w.sale, w.u)) && (!F.sale || w.sale === F.sale) && (!F.ch || (SPCH[w.ch] || [w.ch]).includes(F.ch.toUpperCase()) || w.ch === F.ch))
+        ${F.k === 'iot' ? iotAll.filter(w => (admin || mine(w.sale, w.u)) && (!F.sale || w.sale === F.sale) && inSF(w) && (!F.ch || (SPCH[w.ch] || [w.ch]).includes(F.ch.toUpperCase()) || w.ch === F.ch))
             .sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target)
             .map(w => `<tr><td><b>${esc(w.name)}</b>${kLbl('⌚ IoT · ' + esc(iotName), 1)}<div class="small">${spTag(w)}</div><div class="small" style="color:var(--info)">${spWho(w, false)}</div></td>${cols(w)}${admin && !F.sale ? `<td class="small">${esc(w.sale || 'Ngoài team')}</td>` : ''}</tr>`).join('') :
         view.map(g => { const io = W && !F.k ? iotShop(g) : null; return `<tr><td><b>${esc(g.name)}</b>${io ? kLbl('📱 Phone') : ''}<div class="muted small">${esc(g.ch)}${g.code ? ' ' + esc(g.code) : ''}${g.store ? ' · Store ' + esc(g.store) : ''}${g.extra ? ' · <span style="color:var(--warn)">chưa có target</span>' : ''}</div>${g.pgn && g.pgn.length ? `<div class="small" style="color:var(--info)">👤 ${g.pgn.map(esc).join(', ')}</div>` : ''}</td>${cols(g)}
           ${admin && !F.sale ? `<td class="small">${esc(g.sale)}</td>` : ''}</tr>`
           + (io ? `<tr><td>${kLbl('⌚ IoT · ' + esc(iotName), 1)}<div class="small">${spTag(io)}</div></td>${cols(io)}${admin && !F.sale ? '<td></td>' : ''}</tr>` : ''); }).join('')}
+        ${F.k !== 'iot' && view.length ? `<tr class="sl-tot"><td><b>Tổng ${view.length} shop</b></td>${cols(agg(view, { name: [F.tinh, F.ss, F.ch].filter(Boolean).join(' · ') || 'Các shop đang lọc' }))}${admin && !F.sale ? '<td></td>' : ''}</tr>` : ''}
         </tbody></table></div></div>
       ${has ? `<div class="card"><h3>Bán theo ngày</h3><div class="tbl-wrap"><table class="sl-days"><thead><tr><th>Shop</th>${days.map(d => `<th class="num">${+d.slice(8)}</th>`).join('')}<th class="num">Tổng</th></tr></thead><tbody>
         ${view.map(g => `<tr><td>${esc(g.name)}</td>${days.map(d => { const v = +(g.d || {})[d] || 0; return `<td class="num${v ? '' : ' muted'}">${v || '·'}</td>`; }).join('')}<td class="num"><b>${g.sold}</b></td></tr>`).join('')}
@@ -845,6 +855,8 @@
       };
     }
     if ($('#sls')) $('#sls').onchange = e => { F.sale = e.target.value; renderSL(); };
+    if ($('#slt')) $('#slt').onchange = e => { F.tinh = e.target.value; renderSL(); };
+    if ($('#slss')) $('#slss').onchange = e => { F.ss = e.target.value; renderSL(); };
     if ($('#slc')) $('#slc').onchange = e => { F.ch = e.target.value; renderSL(); };
     ['#slk', '#slk2'].forEach(id => { if ($(id)) $(id).onchange = e => { F.k = e.target.value; ls.set('sl_k', F.k); renderSL(); }; });
     if ($('#sps')) $('#sps').onchange = e => { S.spF.sale = e.target.value; renderSL(); };
