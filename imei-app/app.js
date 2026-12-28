@@ -683,6 +683,27 @@
       <tr class="sl-tot"><td><b>Tổng</b></td><td class="num"><b>${slNum(tot)}</b></td></tr></tbody></table></div>
       <div class="acts"><button class="btn" data-x>Đóng</button></div>`, (m, close) => { m.querySelector('[data-x]').onclick = close; });
   }
+  // Review phát sinh S.O Watch 5 ở shop có demo & có hàng (shop load hàng trong target gốc, có demo)
+  function spReview(W, all, admin, mine, has, sales, upd) {
+    const area = g => ((sales || []).find(x => (x.username && g.u ? x.username === g.u : norm(x.name) === norm(g.sale))) || {}).area || '';
+    const P = S.spF || { sale: '', tinh: '' };
+    let L = all.filter(g => !g.add && !g.extra && g.demo && (admin || mine(g.sale, g.u)) && (!P.sale || g.sale === P.sale) && (!P.tinh || area(g) === P.tinh));
+    if (!L.length) return '';
+    const lastD = g => (g.r || []).reduce((a, x) => x[0] > a ? x[0] : a, '');
+    const ago = d => { if (!d || !upd) return ''; const n = Math.round((new Date(upd + 'T00:00:00') - new Date(d + 'T00:00:00')) / 864e5); return n <= 0 ? 'hôm đó' : n + ' ngày trước'; };
+    L = L.map(g => Object.assign({}, g, { ld: lastD(g) })).sort((a, b) => (!!b.sold - !!a.sold) * -1 || (a.sold / a.target) - (b.sold / b.target) || b.target - a.target);
+    const ok = L.filter(g => g.sold > 0), T = L.reduce((a, g) => a + g.target, 0), D = L.reduce((a, g) => a + g.sold, 0);
+    const bySale = [...new Set(L.map(g => g.sale))].map(n => { const X = L.filter(g => g.sale === n); return { n, shops: X.length, ok: X.filter(g => g.sold > 0).length, t: X.reduce((a, g) => a + g.target, 0), d: X.reduce((a, g) => a + g.sold, 0) }; });
+    const st = g => !has ? '—' : g.sold >= g.target ? '<span class="pill done">Đạt</span>' : g.sold > 0 ? '<span class="pill next">Đã phát sinh</span>' : '<span class="pill late">Chưa phát sinh</span>';
+    return `<div class="card"><h3>⌚ Review phát sinh S.O Watch 5 · shop có demo & có hàng</h3>
+      <p class="muted small" style="margin:0 0 8px">${P.sale || P.tinh ? `<b>${esc([P.tinh, P.sale].filter(Boolean).join(' · '))}</b> · ` : ''}${has ? `Đến hết ngày <b>${fmtDate(upd)}</b>: ` : ''}<b>${ok.length}/${L.length}</b> shop đã phát sinh S.O · bán <b>${has ? D : '—'}</b>/${T} máy target${has ? ` (${slPct(D, T)}%)` : ''}${has && L.length - ok.length ? ` · <span style="color:var(--danger)"><b>${L.length - ok.length}</b> shop chưa bán máy nào</span>` : ''}.</p>
+      ${admin && bySale.length > 1 ? `<div class="tbl-wrap"><table><thead><tr><th>Sale</th><th class="num">Shop phát sinh</th><th class="num">Bán/Target</th><th class="num">%</th></tr></thead><tbody>
+        ${bySale.map(x => `<tr><td><b>${esc(x.n)}</b></td><td class="num">${x.ok}/${x.shops}</td><td class="num"><b>${x.d}</b>/${x.t}</td><td class="num">${slPct(x.d, x.t)}%</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="tbl-wrap"><table><thead><tr><th>Shop</th><th class="num">Target</th><th class="num">S.O</th><th class="num">Còn thiếu</th><th>Bán gần nhất</th><th>Tình trạng</th></tr></thead><tbody>
+      ${L.map(g => `<tr><td><b>${esc(g.name)}</b><div class="small" style="color:var(--info)">${spWho(g, admin)}</div></td><td class="num">${g.target}</td><td class="num"><b>${has ? g.sold : '—'}</b></td><td class="num">${has ? Math.max(0, g.target - g.sold) || '✔' : ''}</td><td class="small">${g.ld ? `${fmtDate(g.ld).slice(0, 5)}<div class="muted">${ago(g.ld)}</div>` : '<span class="muted">—</span>'}</td><td>${st(g)}</td></tr>`).join('')}
+      <tr class="sl-tot"><td><b>Tổng ${L.length} shop</b></td><td class="num"><b>${T}</b></td><td class="num"><b>${has ? D : '—'}</b></td><td class="num"><b>${has ? Math.max(0, T - D) : ''}</b></td><td></td><td class="small"><b>${ok.length}/${L.length}</b> phát sinh</td></tr>
+      </tbody></table></div></div>`;
+  }
   async function renderSL() {
     if (!$('#slb')) $('#main').innerHTML = '<div id="slb"><div class="boot">Đang tải…</div></div>';
     let idx, M;
@@ -763,7 +784,7 @@
       <p class="muted small" style="margin:8px 0 0">${has ? `Tiến độ đến hết ngày <b>${fmtDate(upd)}</b> · Tiến độ chuẩn <b>${Math.round(exp * 100)}%</b> (${el}/${nDays} ngày) — vạch đen trên thanh. Còn ${left} ngày.
         ${upd !== newest ? `<br>Số mới nhất có đến ngày <b>${fmtDate(newest)}</b>.` : ''}${at ? `<br>Cập nhật lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${fmtDate(Api.ymd(at)).slice(0, 5)}${live.name ? ` từ file <b>${esc(live.name)}</b>` : ''}.` : ''}${live && live.rows && live.rows.length ? (live.proj && live.proj.length ? `<br><label style="display:inline-flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" class="chk" id="slpj" ${S.slProj ? 'checked' : ''}> <b>Bỏ số dự án</b></label> (theo file Đối chiếu báo cáo ${live.proj_name ? `<b>${esc(live.proj_name)}</b> ` : ''}${live.proj_at ? fmtTime(live.proj_at) : ''})${proj ? ` — đã trừ <b>${proj.cut}</b> máy dự án${proj.miss.length ? ` · <span style="color:var(--warn)">${proj.miss.reduce((a, x) => a + x[1], 0)} máy chưa trừ được (không khớp shop hoặc shop không còn số bán): ${proj.miss.map(([s, c]) => `${esc(s)} (${c})`).join(', ')}</span>` : ''}` : ''}` : admin ? '<br>Chưa trừ số dự án — tải file ở <b>Chấm IMEI → Đối chiếu báo cáo</b>, web tự trừ.' : '') : ''}`
         : `<b>Chưa có số bán hàng tháng này</b> — mới có target.${admin ? ' Bấm <b>📤 Cập nhật số</b> để tải file S.O lên.' : ''}`}</p></div>
-      ${S.slW && F.k !== 'phone' ? spCard(S.slW, iotAll, M.month, admin, mine, has, M.sales) : ''}
+      ${S.slW && F.k !== 'phone' ? spCard(S.slW, iotAll, M.month, admin, mine, has, M.sales) + spReview(S.slW, iotAll, admin, mine, has, M.sales, upd) : ''}
       ${!scope.length ? `<div class="card"><div class="empty">Tháng này chưa có số liệu của bạn.<br><span class="small">Tài khoản đang đăng nhập: <b>${esc(S.user.username)}</b> — chưa có trong bảng target.</span></div></div>` : `
       <div class="stats">
         <div class="stat"><b>${T.target}</b><span>Target máy · ${T.nShop} shop · ${T.pg} PG</span></div>
