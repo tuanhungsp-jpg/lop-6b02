@@ -684,24 +684,28 @@
       <tr class="sl-tot"><td><b>Tổng</b></td><td class="num"><b>${slNum(tot)}</b></td></tr></tbody></table></div>
       <div class="acts"><button class="btn" data-x>Đóng</button></div>`, (m, close) => { m.querySelector('[data-x]').onclick = close; });
   }
-  // Review phát sinh S.O Watch 5 ở shop có demo & có hàng (shop load hàng trong target gốc, có demo)
+  // Review phát sinh S.O Watch 5 ở shop có hàng = shop load hàng trong target gốc (có demo + không demo)
   function spReview(W, all, admin, mine, has, sales, upd) {
     const area = g => ((sales || []).find(x => (x.username && g.u ? x.username === g.u : norm(x.name) === norm(g.sale))) || {}).area || '';
     const P = S.spF || { sale: '', tinh: '' };
-    let L = all.filter(g => !g.add && !g.extra && g.demo && (admin || mine(g.sale, g.u)) && (!P.sale || g.sale === P.sale) && (!P.tinh || area(g) === P.tinh));
+    let L = all.filter(g => !g.add && !g.extra && (admin || mine(g.sale, g.u)) && (!P.sale || g.sale === P.sale) && (!P.tinh || area(g) === P.tinh));
     if (!L.length) return '';
     const lastD = g => (g.r || []).reduce((a, x) => x[0] > a ? x[0] : a, '');
     const ago = d => { if (!d || !upd) return ''; const n = Math.round((new Date(upd + 'T00:00:00') - new Date(d + 'T00:00:00')) / 864e5); return n <= 0 ? 'hôm đó' : n + ' ngày trước'; };
     L = L.map(g => Object.assign({}, g, { ld: lastD(g) })).sort((a, b) => (!!b.sold - !!a.sold) * -1 || (a.sold / a.target) - (b.sold / b.target) || b.target - a.target);
     const ok = L.filter(g => g.sold > 0), T = L.reduce((a, g) => a + g.target, 0), D = L.reduce((a, g) => a + g.sold, 0);
-    const bySale = [...new Set(L.map(g => g.sale))].map(n => { const X = L.filter(g => g.sale === n); return { n, shops: X.length, ok: X.filter(g => g.sold > 0).length, t: X.reduce((a, g) => a + g.target, 0), d: X.reduce((a, g) => a + g.sold, 0) }; });
+    const grp = (n, X) => ({ n, shops: X.length, ok: X.filter(g => g.sold > 0).length, t: X.reduce((a, g) => a + g.target, 0), d: X.reduce((a, g) => a + g.sold, 0) });
+    const bySale = [...new Set(L.map(g => g.sale))].map(n => grp(n, L.filter(g => g.sale === n)));
+    const byDemo = [grp('Có demo', L.filter(g => g.demo)), grp('Không demo', L.filter(g => !g.demo))].filter(x => x.shops);
     const st = g => !has ? '—' : g.sold >= g.target ? '<span class="pill done">Đạt</span>' : g.sold > 0 ? '<span class="pill next">Đã phát sinh</span>' : '<span class="pill late">Chưa phát sinh</span>';
-    return `<div class="card"><h3>⌚ Review phát sinh S.O Watch 5 · shop có demo & có hàng</h3>
+    return `<div class="card"><h3>⌚ Review phát sinh S.O Watch 5 · shop có hàng</h3>
       <p class="muted small" style="margin:0 0 8px">${P.sale || P.tinh ? `<b>${esc([P.tinh, P.sale].filter(Boolean).join(' · '))}</b> · ` : ''}${has ? `Đến hết ngày <b>${fmtDate(upd)}</b>: ` : ''}<b>${ok.length}/${L.length}</b> shop đã phát sinh S.O · bán <b>${has ? D : '—'}</b>/${T} máy target${has ? ` (${slPct(D, T)}%)` : ''}${has && L.length - ok.length ? ` · <span style="color:var(--danger)"><b>${L.length - ok.length}</b> shop chưa bán máy nào</span>` : ''}.</p>
-      ${admin && bySale.length > 1 ? `<div class="tbl-wrap"><table><thead><tr><th>Sale</th><th class="num">Shop phát sinh</th><th class="num">Bán/Target</th><th class="num">%</th></tr></thead><tbody>
-        ${bySale.map(x => `<tr><td><b>${esc(x.n)}</b></td><td class="num">${x.ok}/${x.shops}</td><td class="num"><b>${x.d}</b>/${x.t}</td><td class="num">${slPct(x.d, x.t)}%</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="tbl-wrap"><table><thead><tr><th>Nhóm</th><th class="num">Shop phát sinh</th><th class="num">Bán/Target</th><th class="num">%</th></tr></thead><tbody>
+        ${byDemo.map(x => `<tr><td><b style="color:var(--${x.n === 'Có demo' ? 'ok' : 'danger'})">${x.n}</b></td><td class="num">${x.ok}/${x.shops}</td><td class="num"><b>${x.d}</b>/${x.t}</td><td class="num">${slPct(x.d, x.t)}%</td></tr>`).join('')}
+        ${admin && bySale.length > 1 ? bySale.map(x => `<tr><td><b>${esc(x.n)}</b></td><td class="num">${x.ok}/${x.shops}</td><td class="num"><b>${x.d}</b>/${x.t}</td><td class="num">${slPct(x.d, x.t)}%</td></tr>`).join('') : ''}
+        <tr class="sl-tot"><td><b>Tổng</b></td><td class="num"><b>${ok.length}/${L.length}</b></td><td class="num"><b>${has ? D : '—'}</b>/${T}</td><td class="num"><b>${slPct(D, T)}%</b></td></tr></tbody></table></div>
       <div class="tbl-wrap"><table><thead><tr><th>Shop</th><th class="num">Target</th><th class="num">S.O</th><th class="num">Còn thiếu</th><th>Bán gần nhất</th><th>Tình trạng</th></tr></thead><tbody>
-      ${L.map(g => `<tr><td><b>${esc(g.name)}</b><div class="small" style="color:var(--info)">${spWho(g, admin)}</div></td><td class="num">${g.target}</td><td class="num"><b>${has ? g.sold : '—'}</b></td><td class="num">${has ? Math.max(0, g.target - g.sold) || '✔' : ''}</td><td class="small">${g.ld ? `${fmtDate(g.ld).slice(0, 5)}<div class="muted">${ago(g.ld)}</div>` : '<span class="muted">—</span>'}</td><td>${st(g)}</td></tr>`).join('')}
+      ${L.map(g => `<tr><td><b>${esc(g.name)}</b><div class="small">${spTag(g)}</div><div class="small" style="color:var(--info)">${spWho(g, admin)}</div></td><td class="num">${g.target}</td><td class="num"><b>${has ? g.sold : '—'}</b></td><td class="num">${has ? Math.max(0, g.target - g.sold) || '✔' : ''}</td><td class="small">${g.ld ? `${fmtDate(g.ld).slice(0, 5)}<div class="muted">${ago(g.ld)}</div>` : '<span class="muted">—</span>'}</td><td>${st(g)}</td></tr>`).join('')}
       <tr class="sl-tot"><td><b>Tổng ${L.length} shop</b></td><td class="num"><b>${T}</b></td><td class="num"><b>${has ? D : '—'}</b></td><td class="num"><b>${has ? Math.max(0, T - D) : ''}</b></td><td></td><td class="small"><b>${ok.length}/${L.length}</b> phát sinh</td></tr>
       </tbody></table></div></div>`;
   }
