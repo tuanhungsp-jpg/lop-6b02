@@ -108,6 +108,46 @@
     } catch (e) { fail(e); }
     btn.disabled = false; btn.textContent = old;
   }
+  /* Bấm tiêu đề cột để sắp xếp (A→Z / lớn→bé), bấm lần nữa đảo chiều. Dòng tổng (.sl-tot) luôn ở cuối,
+     dòng phụ (.sub-r, vd dòng IoT dưới dòng Phone) đi kèm dòng chính phía trên. Nhớ cách sắp theo tên bảng. */
+  const tSort = {};
+  function sortVal(td) {
+    if (!td) return null;
+    const t = td.textContent.replace(/\s+/g, ' ').trim();
+    if (!t || t === '—' || t === '–' || t === '·') return null;
+    const m = t.match(/^(-?[\d.]+(?:,\d+)?)\s*%?/);
+    if (m && !/[A-Za-zÀ-ỹĐđ]/.test(t)) return +m[1].replace(/\./g, '').replace(',', '.');
+    if (t === '✔') return -0.5;
+    return t.toLocaleLowerCase('vi');
+  }
+  function sortTables(root) {
+    if (!root) return;
+    root.querySelectorAll('.card').forEach(card => {
+      const h = card.querySelector('h3'); const key = h ? h.textContent.split(' · ')[0].trim() : '';
+      card.querySelectorAll('table').forEach((tb, ti) => {
+        const ths = [...tb.querySelectorAll('thead th')], body = tb.tBodies[0]; if (!ths.length || !body) return;
+        const k = key + '#' + ti;
+        const apply = () => {
+          const st = tSort[k]; ths.forEach((th, i) => { th.dataset.arrow = st && st.i === i ? (st.d > 0 ? ' ▲' : ' ▼') : ''; th.querySelector('.sarr') && th.querySelector('.sarr').remove(); if (th.dataset.arrow) th.insertAdjacentHTML('beforeend', `<span class="sarr">${th.dataset.arrow}</span>`); });
+          if (!st) return;
+          const rows = [...body.rows], tot = rows.filter(r => r.classList.contains('sl-tot')), groups = [];
+          for (const r of rows) { if (r.classList.contains('sl-tot')) continue; if (r.classList.contains('sub-r') && groups.length) groups[groups.length - 1].push(r); else groups.push([r]); }
+          groups.sort((a, b) => {
+            const x = sortVal(a[0].cells[st.i]), y = sortVal(b[0].cells[st.i]);
+            if (x === null && y === null) return 0; if (x === null) return 1; if (y === null) return -1;
+            return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'vi')) * st.d;
+          });
+          groups.flat().concat(tot).forEach(r => body.appendChild(r));
+        };
+        ths.forEach((th, i) => {
+          th.style.cursor = 'pointer'; th.title = 'Bấm để sắp xếp';
+          th.onclick = () => { const st = tSort[k]; const num = [...body.rows].some(r => typeof sortVal(r.cells[i]) === 'number');
+            tSort[k] = st && st.i === i ? { i, d: -st.d } : { i, d: num ? -1 : 1 }; apply(); };
+        });
+        apply();
+      });
+    });
+  }
   function shotBtns(root) {
     if (!root) return;
     root.querySelectorAll('.card').forEach(card => {
@@ -463,7 +503,7 @@
         <p class="muted small" style="margin:8px 0 0">Số lớn = số máy, số nhỏ = thị phần trong dòng. Chữ đậm = hãng dẫn đầu.${admin ? ' Dòng tô hồng = shop từ 5 máy chưa bán OPPO.' : ''}</p></div>
       ${secs.length ? secs.map(tpTable).join('') : `<div class="card"><div class="empty">Ngày này chưa có số liệu của bạn.<br><span class="small">Tên tài khoản phải trùng tên sale trong bảng (hiện là “${esc(S.user.full_name || S.user.username)}”).</span></div></div>`}
       ${admin && d.note ? `<p class="muted small">${esc(d.note)}</p>` : ''}`;
-    shotBtns($('#mb2'));
+    shotBtns($('#mb2')); sortTables($('#mb2'));
     $('#tpd').onchange = e => { S.tpDay = e.target.value; thiPhan(); };
     if ($('#tppg')) $('#tppg').onchange = e => { S.tpPg = e.target.checked; ls.set('tp_pg', S.tpPg ? '1' : '0'); thiPhan(); };
     $('#tpna').onchange = e => { S.tpNoApple = e.target.checked; ls.set('tp_noapple', S.tpNoApple ? '1' : '0'); thiPhan(); };
@@ -809,7 +849,7 @@
       ${sales.length > 1 && !F.sale ? `<div class="card"><h3>Tiến độ theo Sale</h3><div class="tbl-wrap"><table><thead><tr><th>Sale</th>${head}<th class="num">Shop</th><th class="num">PG</th></tr></thead><tbody>
         ${sales.slice().sort((a, b) => (slPct(b.sold, b.target) - slPct(a.sold, a.target)) || b.target - a.target).map(x => { const io = W && F.k !== 'phone' ? iotOf(x) : null, sub = [x.username, x.area].filter(Boolean).map(esc).join(' · ');
           return (F.k !== 'iot' ? `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td><b>${esc(x.name)}</b>${W ? kLbl('📱 Phone') : ''}<div class="muted small">${sub}</div></td>${cols(x)}<td class="num">${x.nShop}</td><td class="num">${x.pg}</td></tr>` : '')
-            + (io ? `<tr class="${admin ? 'click' : ''}" data-sale="${esc(x.name)}"><td>${F.k === 'iot' ? `<b>${esc(x.name)}</b>` : ''}${kLbl('⌚ IoT · ' + esc(iotName), 1)}</td>${cols(io)}<td class="num">${io.n}</td><td class="num"></td></tr>` : ''); }).join('')}
+            + (io ? `<tr class="${admin ? 'click' : ''}${F.k !== 'iot' ? ' sub-r' : ''}" data-sale="${esc(x.name)}"><td>${F.k === 'iot' ? `<b>${esc(x.name)}</b>` : ''}${kLbl('⌚ IoT · ' + esc(iotName), 1)}</td>${cols(io)}<td class="num">${io.n}</td><td class="num"></td></tr>` : ''); }).join('')}
         ${F.k !== 'iot' ? `<tr class="sl-tot"><td><b>Cả team</b>${W ? kLbl('📱 Phone') : ''}</td>${cols(T)}<td class="num">${T.nShop}</td><td class="num">${T.pg}</td></tr>` : ''}
         ${(() => { if (!W || F.k === 'phone') return ''; const L = sales.map(iotOf).filter(Boolean); if (!L.length) return ''; const io = { target: L.reduce((a, v) => a + v.target, 0), sold: L.reduce((a, v) => a + v.sold, 0), last: L.reduce((a, v) => a + v.last, 0), n: L.reduce((a, v) => a + v.n, 0), h1: L.reduce((a, v) => a + v.h1, 0), h2: L.reduce((a, v) => a + v.h2, 0), r: L.flatMap(v => v.r), name: 'Cả team · ' + iotName };
           return `<tr class="sl-tot"><td>${F.k === 'iot' ? '<b>Cả team</b>' : ''}${kLbl('⌚ IoT · ' + esc(iotName), 1)}</td>${cols(io)}<td class="num">${io.n}</td><td class="num"></td></tr>`; })()}
@@ -830,7 +870,7 @@
             .map(w => `<tr><td><b>${esc(w.name)}</b>${kLbl('⌚ IoT · ' + esc(iotName), 1)}<div class="small">${spTag(w)}</div><div class="small" style="color:var(--info)">${spWho(w, false)}</div></td>${cols(w)}${admin && !F.sale ? `<td class="small">${esc(w.sale || 'Ngoài team')}</td>` : ''}</tr>`).join('') :
         view.map(g => { const io = W && !F.k ? iotShop(g) : null; return `<tr><td><b>${esc(g.name)}</b>${io ? kLbl('📱 Phone') : ''}<div class="muted small">${esc(g.ch)}${g.code ? ' ' + esc(g.code) : ''}${g.store ? ' · Store ' + esc(g.store) : ''}${g.extra ? ' · <span style="color:var(--warn)">chưa có target</span>' : ''}</div>${g.pgn && g.pgn.length ? `<div class="small" style="color:var(--info)">👤 ${g.pgn.map(esc).join(', ')}</div>` : ''}</td>${cols(g)}
           ${admin && !F.sale ? `<td class="small">${esc(g.sale)}</td>` : ''}</tr>`
-          + (io ? `<tr><td>${kLbl('⌚ IoT · ' + esc(iotName), 1)}<div class="small">${spTag(io)}</div></td>${cols(io)}${admin && !F.sale ? '<td></td>' : ''}</tr>` : ''); }).join('')}
+          + (io ? `<tr class="sub-r"><td>${kLbl('⌚ IoT · ' + esc(iotName), 1)}<div class="small">${spTag(io)}</div></td>${cols(io)}${admin && !F.sale ? '<td></td>' : ''}</tr>` : ''); }).join('')}
         ${F.k !== 'iot' && view.length ? `<tr class="sl-tot"><td><b>Tổng ${view.length} shop</b></td>${cols(agg(view, { name: [F.tinh, F.ss, F.ch].filter(Boolean).join(' · ') || 'Các shop đang lọc' }))}${admin && !F.sale ? '<td></td>' : ''}</tr>` : ''}
         </tbody></table></div></div>
       ${has ? `<div class="card"><h3>Bán theo ngày</h3><div class="tbl-wrap"><table class="sl-days"><thead><tr><th>Shop</th>${days.map(d => `<th class="num">${+d.slice(8)}</th>`).join('')}<th class="num">Tổng</th></tr></thead><tbody>
@@ -838,7 +878,7 @@
         <tr class="sl-tot"><td><b>Tổng</b></td>${days.map(d => `<td class="num"><b>${view.reduce((a, g) => a + (+(g.d || {})[d] || 0), 0)}</b></td>`).join('')}<td class="num"><b>${view.reduce((a, g) => a + g.sold, 0)}</b></td></tr>
       </tbody></table></div></div>` : ''}`}
       ${M.note ? `<p class="muted small">${esc(M.note)}</p>` : ''}`;
-    shotBtns($('#slb'));
+    shotBtns($('#slb')); sortTables($('#slb'));
     $('#slm').onchange = e => { S.slMonth = e.target.value; renderSL(); };
     if ($('#sld')) $('#sld').onchange = e => { S.slDay = e.target.value; renderSL(); };
     if ($('#slpj')) $('#slpj').onchange = e => { S.slProj = e.target.checked; ls.set('sl_proj', S.slProj ? '1' : '0'); renderSL(); };
